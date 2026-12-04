@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Colour Profile</title>
+<style>
+/* The typefaces are files of this page (fonts/, SIL Open Font License): nothing is fetched from another site. */
+@font-face{font-family:"Fraunces";font-style:normal;font-weight:500;font-display:swap;src:url("fonts/fraunces-500.woff2") format("woff2")}@font-face{font-family:"Fraunces";font-style:normal;font-weight:700;font-display:swap;src:url("fonts/fraunces-700.woff2") format("woff2")}@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/ibm-plex-sans-400.woff2") format("woff2")}@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:500;font-display:swap;src:url("fonts/ibm-plex-sans-500.woff2") format("woff2")}@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:600;font-display:swap;src:url("fonts/ibm-plex-sans-600.woff2") format("woff2")}@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/ibm-plex-mono-400.woff2") format("woff2")}@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:500;font-display:swap;src:url("fonts/ibm-plex-mono-500.woff2") format("woff2")}
+/* Layout: search on top, then one word's board — the colour field on the left, the numbers on the right, then strip, bars, groups, the two modes, methods. Colour is used for the 11 colours only; the page itself is neutral. */
+:root{
+  --bg:#f3f3f1; --panel:#ffffff; --ink:#17191b; --muted:#5d6468; --line:#d4d7d8; --accent:#17191b; --track:#e6e8e8;
+  --display:"Fraunces","Times New Roman",serif; --body:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --bg:#0f1011; --panel:#18191b; --ink:#eeefef; --muted:#9aa1a5; --line:#303335; --accent:#eeefef; --track:#26282a; color-scheme:dark; } }
+:root[data-theme="dark"]{ --bg:#0f1011; --panel:#18191b; --ink:#eeefef; --muted:#9aa1a5; --line:#303335; --accent:#eeefef; --track:#26282a; color-scheme:dark; }
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);line-height:1.55}
+main{max-width:1120px;margin:0 auto;padding:24px 18px 56px;display:flex;flex-direction:column;gap:18px}
+.top{display:flex;flex-direction:column;gap:12px;align-items:center;padding:8px 0 4px}
+.brand{font-family:var(--display);font-weight:700;font-size:1.35rem}
+.top{position:relative}
+.by{position:absolute;right:0;top:12px;font-size:.92rem;color:var(--muted)}
+.setupbtn{position:absolute;left:0;top:6px;font-size:.88rem}
+.popbox.setbox{width:min(1040px,100%);gap:14px;padding-bottom:0}.settab{table-layout:fixed}.settab th:first-child{width:128px}.settab th:nth-child(3){width:86px}.setfoot{position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--line);margin:6px -24px 0;padding:14px 24px 18px;display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center}.setfoot>div{width:100%}.setbtns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}.setbtns [hidden]{display:none!important}.sethand{color:#c62828;font-weight:600;font-size:.95rem;border:1.5px solid #c62828;border-radius:10px;padding:8px 12px}.st.hand{border-color:#c62828;color:#c62828;font-weight:600;white-space:normal;text-align:center;border-radius:10px;line-height:1.25;padding:3px 8px}.setlink{display:inline-block;margin:6px 0 2px;border:1.5px solid var(--ink);border-radius:999px;padding:4px 14px;font-weight:600;text-decoration:none;color:var(--ink)}.setlink:hover{background:var(--ink);color:var(--bg)}.setopen{margin-top:6px;font-size:.85rem;padding:4px 12px}.setwarn{color:#c62828;font-weight:600;margin-top:4px}.setsteps{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.setsteps .setlink{font:inherit;font-weight:600;font-size:.88rem;background:var(--panel);cursor:pointer;margin:0;border-color:#c62828;color:#c62828}.setsteps .setlink:hover{background:#c62828;color:#fff}.setget{display:flex;gap:6px;align-items:center;cursor:pointer}.settab code{color:var(--muted)}.handrow td{background:rgba(198,40,40,.04)}.btn.big{align-self:auto;font-size:1.1rem;font-weight:600;padding:12px 30px}.btn:disabled{opacity:.45;cursor:default}.setbarbox{height:12px;border:1.5px solid var(--ink);border-radius:999px;overflow:hidden}#setbar{height:100%;width:0;background:var(--ink);transition:width .4s}.setbox h2{margin:8px 0 0}.settab{width:100%;border-collapse:collapse;font-size:.88rem}.settab th,.settab td{text-align:left;vertical-align:top;padding:7px 8px;border-top:1px solid var(--line)}.settab th{font-weight:600;color:var(--muted);border-top:0}.settab code{font-size:.8rem;word-break:break-all}.st{display:inline-block;border-radius:999px;padding:1px 9px;font-size:.8rem;border:1.5px solid var(--line);white-space:nowrap}.st.ok{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media (max-width:640px){.setupbtn{position:static}}
+@media (max-width:640px){.by{position:static;order:9}}
+.search{position:relative;width:100%;max-width:520px}
+#q{width:100%;font:inherit;font-size:1.15rem;padding:12px 18px;text-align:center;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink)}
+#q:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#sug{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 4px);background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:none}
+#sug button{display:block;width:100%;text-align:left;padding:7px 14px;border:0;background:none;color:var(--ink);font:inherit;cursor:pointer}
+#sug button:hover,#sug button.on{background:var(--track)}
+.segs{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.segs[hidden]{display:none}
+.tabs{display:flex;gap:28px;justify-content:center;border-bottom:1px solid var(--line);width:100%;margin-bottom:6px}
+.tabs button{border:0;background:none;font:inherit;font-size:1.1rem;font-weight:600;color:var(--muted);padding:8px 6px 10px;border-bottom:3px solid transparent;margin-bottom:-1px;cursor:pointer}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:999px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;background:none;color:var(--muted);font:inherit;padding:9px 22px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.seg button:disabled{opacity:.4;cursor:not-allowed}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.chips button{border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:.88rem;border-radius:999px;padding:3px 12px;cursor:pointer}
+.hero{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:stretch}
+@media (max-width:760px){.hero{grid-template-columns:1fr}}
+.field{position:relative;border-radius:18px;overflow:hidden;aspect-ratio:3/2;border:1px solid var(--line);background:repeating-linear-gradient(135deg,var(--panel) 0 9px,var(--track) 9px 10px)}
+.field .inner{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);overflow:hidden;width:100%;height:100%;transition:width .35s,height .35s}
+@media (prefers-reduced-motion: reduce){.field .inner{transition:none}}
+.field canvas{position:absolute;inset:-40px;width:calc(100% + 80px);height:calc(100% + 80px);filter:blur(34px) saturate(1.15)}
+.field .w{position:absolute;left:24px;bottom:18px;right:24px;font-family:var(--display);font-weight:700;font-size:clamp(2.4rem,7vw,4.6rem);line-height:1;overflow-wrap:anywhere;color:var(--ink);text-shadow:0 0 14px var(--panel),0 0 4px var(--panel),0 0 2px var(--panel)}
+.field .tag{position:absolute;left:24px;top:18px;font-size:.82rem;color:#fff;background:rgba(0,0,0,.45);padding:3px 10px;border-radius:999px}
+.stats{display:flex;flex-direction:column;gap:10px;height:0;min-height:100%}
+.stats .card{flex:1 1 0;min-height:0;justify-content:center;padding:10px 16px;gap:6px;overflow:hidden}
+.stats .big{font-size:1.75rem}
+@media (max-width:760px){.stats{height:auto;min-height:0}.stats .card{flex:none}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card h2{font-size:.82rem;font-weight:600;color:var(--muted);margin:0;letter-spacing:.02em}
+.big{font-family:var(--display);font-weight:700;font-size:2rem;line-height:1.1;display:flex;align-items:center;gap:10px}
+.dot{width:22px;height:22px;border-radius:50%;border:1px solid var(--line);flex:none}
+.meter{height:10px;border-radius:999px;background:var(--track);position:relative;overflow:hidden}
+.meter i{position:absolute;left:0;top:0;bottom:0;background:var(--ink);border-radius:999px}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.small{font-size:.84rem;color:var(--muted)}
+.strip{display:flex;height:44px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.strip.thin{height:22px;border-radius:6px}
+.strip span{display:flex;align-items:center;justify-content:center;font-size:.78rem;font-family:var(--mono);overflow:hidden;white-space:nowrap;min-width:0}
+.dist{display:grid;grid-template-columns:minmax(180px,250px) minmax(0,1fr);gap:22px;align-items:center}
+@media (max-width:640px){.dist{grid-template-columns:1fr}.dist svg{max-width:240px;margin:0 auto}}
+.dist svg{width:100%;height:auto;display:block}
+.dist svg text{font-family:var(--mono);font-size:10px}
+.stats .card h2{font-size:1rem;color:var(--ink)}
+.stats .small{font-size:.95rem}
+.bars{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:6px;align-items:end;height:190px}
+.bars .b{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:4px}
+.bars .b i{display:block;width:100%;border-radius:6px 6px 0 0;border:1px solid var(--line);min-height:2px}
+.bars .b .v{font-family:var(--mono);font-size:.74rem;color:var(--muted)}
+.lab{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:6px;font-size:.74rem;color:var(--muted);text-align:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.line{display:grid;grid-template-columns:168px minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:.88rem}
+.line .none{color:var(--muted);font-size:.8rem}
+.grp{font-size:.74rem;font-weight:600;color:var(--muted);margin-top:6px}
+.nonebox{border:1px solid var(--line);border-radius:18px;padding:56px 24px;text-align:center;background:repeating-linear-gradient(135deg,var(--panel) 0 9px,var(--track) 9px 10px)}
+.nonebox .nw{font-family:var(--display);font-weight:700;font-size:clamp(2.2rem,6vw,3.8rem);line-height:1.05;overflow-wrap:anywhere}
+.nonebox .nt{font-size:1.5rem;font-weight:600;margin-top:6px}
+.nchips{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:22px}
+.nchips:empty{display:none}
+.nlab{color:var(--muted);font-size:.95rem}
+.nchip{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 16px 6px 8px}
+.nchip i{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);display:block}
+.nchip b{font-family:var(--display);font-size:1.25rem}
+.nchip span{color:var(--muted);font-size:.88rem}
+.nonebox p{margin:14px auto 0;max-width:52ch;color:var(--muted)}
+#body[hidden]{display:none!important}
+#tres[hidden],#tview[hidden],#view[hidden]{display:none!important}
+.line.h{grid-template-columns:230px minmax(0,1fr) 110px}
+@media (max-width:640px){.line.h{grid-template-columns:1fr}}
+.tops{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.9rem}
+.tops .dot{width:14px;height:14px}
+.why{font-size:.76rem;color:var(--muted);max-width:90ch}
+.card[hidden]{display:none}
+.pop{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:18px}
+.pop[hidden]{display:none}
+.popbox{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px 24px;width:min(560px,100%);max-height:90%;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.popx{position:absolute;right:12px;top:8px;border:0;background:none;color:var(--muted);font-size:1.6rem;cursor:pointer;line-height:1}
+.pw{font-family:var(--display);font-weight:700;font-size:2.2rem;line-height:1.05;overflow-wrap:anywhere}
+.line.p{grid-template-columns:150px minmax(0,1fr) 70px}
+.chips.pick{justify-content:flex-start;align-items:center}
+.chips.pick button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips[hidden],.seg[hidden],.search[hidden]{display:none}
+#tx{width:100%;font:inherit;font-size:1rem;line-height:1.5;padding:12px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical}
+.btn.solid{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ttext{font-size:1.05rem;line-height:2;max-height:420px;overflow:auto}
+.ttext span.t{border-radius:5px;padding:2px 3px;cursor:pointer}
+.ttext span.o{text-decoration:underline dotted var(--muted)}
+.ttext span.u{border-bottom:4px solid;cursor:pointer;padding-bottom:1px}
+.line.t{grid-template-columns:150px minmax(0,1fr) 54px}
+.line.s{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);cursor:default}
+.line.s span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.82rem;color:var(--muted)}
+.line.t a{color:inherit}
+.cut{display:flex;align-items:center;gap:12px;margin:10px 0 2px;color:var(--muted);font-size:.86rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.cut::before,.cut::after{content:"";flex:1;border-top:2px dashed var(--line)}
+.cut[hidden]{display:none}
+.badges{position:absolute;right:18px;top:18px;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.badge{font-size:.78rem;border-radius:999px;padding:3px 10px;color:#fff;background:rgba(0,0,0,.45)}
+.badge.ok{font-weight:600;background:rgba(0,0,0,.62)}
+.btn{align-self:flex-start;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;border-radius:999px;padding:6px 14px;cursor:pointer}
+#msg{color:var(--muted)}
+footer{font-size:.82rem;color:var(--muted);max-width:75ch}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div class="by">Sungpil Wang</div>
+    <button class="btn setupbtn" id="setupbtn" hidden>Setup</button>
+    <div class="brand">Word Colour Profile</div>
+    <div class="tabs" role="tablist" aria-label="View">
+      <button id="vW" role="tab" aria-selected="true">Word</button>
+      <button id="vT" role="tab" aria-selected="false">Text</button>
+    </div>
+    <div class="segs" id="wsegs">
+      <div class="seg" role="group" aria-label="Mode">
+        <button id="mA" aria-pressed="true">Association</button>
+        <button id="mR" aria-pressed="false">Referent</button>
+      </div>
+      <div class="seg" role="group" aria-label="Source" id="srcseg">
+        <button id="sC" aria-pressed="true">Computed value</button>
+        <button id="sH" aria-pressed="false">Human data</button>
+      </div>
+    </div>
+    <div class="search">
+      <input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Type an English word (e.g. flamingo)" aria-label="English word">
+      <div id="sug"></div>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="small" id="spell" hidden></div>
+  </div>
+  <div id="msg">Loading the dictionary…</div>
+
+  <div id="tview" hidden>
+    <div style="display:flex;flex-direction:column;gap:18px">
+      <div class="card">
+        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between"><h2>Text to analyse (English)</h2><div class="segs"><div class="seg" role="group" aria-label="Mode"><button id="tA" aria-pressed="true">Association</button><button id="tR" aria-pressed="false">Referent</button></div><div class="seg" role="group" aria-label="Source"><button id="tC" aria-pressed="true">Computed value</button><button id="tH" aria-pressed="false">Human data</button></div></div></div>
+        <textarea id="tx" rows="7" spellcheck="false" placeholder="Paste English text here"></textarea>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button class="btn solid" id="tgo">Analyse</button><button class="btn" id="tsample">Use sample text</button><span class="small" id="tmsg"></span></div>
+        <div class="why">Each word’s value is added once per occurrence, using the value before it is scaled to sum to 1, so words with a weak colour association add little. Function words (NLTK stop list), numbers and punctuation are left out. Human data have no such strength, so under Human data each occurrence of a word counts once, and only words that have human data are used. <span id="tbackend">Base forms are found with simple rules on this page.</span></div>
+      </div>
+      <div class="nonebox" id="tnone" hidden><div class="nt" id="tnt"></div><p id="tnp"></p></div>
+      <div id="tres" hidden style="display:flex;flex-direction:column;gap:18px">
+        <div class="hero">
+          <div class="field"><div class="inner" id="inner2"><canvas id="cv2" width="640" height="420"></canvas></div><div class="tag" id="ttag"></div><div class="w" id="tword">Text profile</div></div>
+          <div class="stats">
+            <div class="card"><h2>Strongest colour</h2><div class="big"><i class="dot" id="ttopdot"></i><span id="ttopname"></span><span class="num" id="ttopval" style="font-size:1.1rem;color:var(--muted)"></span></div><div class="small" id="ttop3"></div></div>
+            <div class="card"><h2 id="th2">Words counted</h2><div class="row"><span class="big num" id="tn"></span><span class="small" id="tn2"></span></div><div class="small" id="tn3"></div></div>
+            <div class="card"><h2 id="th3">Content words counted</h2><div class="row"><span class="big num" id="tcov"></span><span class="small" id="tcov2"></span></div><div class="meter"><i id="tcovm"></i></div></div>
+          </div>
+        </div>
+        <div class="card" id="tdistcard"><h2 id="tdisth">Distribution over 11 colours (text profile, sums to 1)</h2>
+          <div class="dist"><svg id="tpie" viewBox="-110 -110 220 220" role="img" aria-label="Text profile over 11 colours"></svg>
+          <div style="min-width:0"><div class="bars" id="tbars"></div><div class="lab" id="tlab"></div></div></div>
+        </div>
+        <div class="card" id="tvotes" hidden><h2>Top-colour votes — NRC and SWOW</h2><div class="bars" id="tvb" style="height:150px"></div><div class="lab" id="tvl"></div><div class="why" id="tvn"></div></div>
+        <div class="card"><h2 id="ttexth">The text, coloured by each word’s strongest colour</h2><div class="ttext" id="ttext"></div><div class="small" id="ttnote"></div></div>
+        <div class="grid2">
+          <div class="card"><h2 id="twh">Words that add most</h2><div id="twords" style="display:flex;flex-direction:column;gap:6px"></div></div>
+          <div class="card"><h2>Sentence by sentence</h2><div id="tsent" style="display:flex;flex-direction:column;gap:6px"></div><div class="small" id="tsentn"></div></div>
+        </div>
+        <div class="card"><h2>Not in the dictionary</h2><div class="small" id="toov" style="font-size:.92rem"></div></div>
+        <div class="cut" id="tcut"><span id="tcutl"></span></div>
+        <div class="card" id="tcmp"><h2 id="tcmph"></h2><div id="tcmpb" style="display:flex;flex-direction:column;gap:8px"></div><div class="small" id="tcmpn"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="view" hidden>
+    <div class="nonebox" id="nonebox" hidden><div class="nw" id="nw"></div><div class="nt" id="nt"></div><div class="nchips" id="nchips"></div><p id="np"></p></div>
+    <div id="body" style="display:flex;flex-direction:column;gap:18px">
+      <div class="hero" style="order:-3">
+        <div class="field"><div class="inner" id="inner"><canvas id="cv" width="640" height="420"></canvas></div><div class="tag" id="tag"></div><div class="badges" id="badges"></div><div class="w" id="word"></div></div>
+        <div class="stats">
+          <div class="card"><h2>Strongest colour</h2><div class="big"><i class="dot" id="topdot"></i><span id="topname"></span><span class="num" id="topval" style="font-size:1.1rem;color:var(--muted)"></span></div><div class="small" id="top3"></div></div>
+          <div class="card" id="cardN" hidden><h2>Respondents</h2><div id="Nlist" style="display:flex;flex-direction:column;gap:4px"></div></div>
+          <div class="card" id="cardA" hidden><h2>Agreement with the computed value</h2><div class="row"><span class="big num" id="A"></span><span class="small">1 − JSD</span></div><div class="meter"><i id="Am"></i></div><div class="small" id="Anote"></div></div>
+          <div class="card" id="cardS"><h2>S — how distinct the colour association is</h2><div class="row"><span class="big num" id="S"></span><span class="small" id="Sp"></span></div><div class="meter"><i id="Sm"></i></div></div>
+          <div class="card" id="cardU"><h2>U — agreement among the three groups</h2><div class="row"><span class="big num" id="U"></span><span class="small" id="Up"></span></div><div class="meter"><i id="Um"></i></div></div>
+        </div>
+      </div>
+
+      <div class="small" id="fieldnote" style="order:-3;max-width:none;margin-top:-8px">The area of the colour box follows S: smallest at S ≤ 0 (the level of a random word), filling the frame at the S of the top 1% of dictionary words. Hatching is empty space. Colour patches merge into larger areas when U is high and scatter when U is low.</div>
+
+      <div class="card" style="order:-2"><h2 id="disth">Distribution over 11 colours (dictionary value, sums to 1)</h2>
+        <div class="dist"><svg id="pie" viewBox="-110 -110 220 220" role="img" aria-label="Distribution over 11 colours"></svg>
+        <div style="min-width:0"><div class="bars" id="bars"></div><div class="lab" id="lab"></div></div></div>
+      </div>
+
+      <div class="cut" id="cut" hidden><span id="cutl"></span></div>
+
+      <div class="grid2">
+        <div class="card"><h2>Dictionary value and the three group values it is the equal-weight mean of</h2><div id="groups" style="display:flex;flex-direction:column;gap:8px"></div><div class="small">On the right: S for the dictionary value, each group’s distinctness (Z) for the groups.</div></div>
+        <div class="card"><h2>Two modes</h2><div id="modes" style="display:flex;flex-direction:column;gap:8px"></div><div class="small" id="modenote"></div></div>
+      </div>
+
+      <div class="card" id="humcard" hidden><h2>Human data — not part of the dictionary value</h2><div class="chips pick" id="hpick" hidden></div><div id="human" style="display:flex;flex-direction:column;gap:8px"></div><div class="small" id="humnote"></div><div class="why" id="humwhy" hidden>NRC and SWOW are not averaged with the other sources. Each gives only the single most frequent colour — NRC from about 3–5 annotators per sense, SWOW from the few colour words among free associations — so using them as distributions would mean “100% that colour”. They are shown as top colours only.</div></div>
+
+      <div class="card"><h2>Method values</h2><div id="methods" style="display:flex;flex-direction:column;gap:6px"></div><button class="btn" id="mbtn" hidden>Load method values again</button></div>
+    </div>
+  </div>
+  <div class="pop" id="pop" hidden><div class="popbox" role="dialog" aria-modal="true" aria-labelledby="pw">
+    <button class="popx" id="popx" aria-label="Close">×</button>
+    <div class="small" id="pm"></div><div class="pw" id="pw"></div>
+    <div class="big" style="font-size:1.3rem"><i class="dot" id="pdot"></i><span id="ptop"></span><span class="num small" id="psu"></span></div>
+    <div id="prows" style="display:flex;flex-direction:column;gap:7px"></div>
+    <div class="small" id="pnote"></div>
+    <button class="btn" id="popen">Open the full profile in the Word tab</button>
+  </div></div>
+<div class="pop" id="setup" hidden><div class="popbox setbox" role="dialog" aria-modal="true" aria-labelledby="seth">
+    <button class="popx" id="setx" aria-label="Close">×</button>
+    <div class="pw" id="seth" style="font-size:1.5rem">Setup</div>
+    <div class="small" style="max-width:none">Everything here runs on this computer. The button at the bottom downloads every ticked row and puts it where the module looks for it. Untick a row to leave it out.</div>
+    <h2>1 · The module</h2><div id="settier" style="display:flex;flex-direction:column;gap:6px;font-size:.92rem"></div>
+    <table class="settab" id="plan_module"></table>
+    <h2>2 · Human data</h2>
+    <div class="small" style="max-width:none">Published human word–colour data can be shown beside the dictionary values. They are never mixed into the dictionary values.</div>
+    <div class="sethand" id="sethand" hidden></div>
+    <table class="settab" id="plan_human"></table>
+    <div class="why" id="setwhy" style="max-width:none"></div>
+    <h2>3 · Word norms</h2>
+    <div class="small" style="max-width:none">Concreteness, word frequency and sensorimotor strength, for analysing the values by word property (<code>join_norms</code>).</div>
+    <table class="settab" id="plan_norms"></table>
+    <div class="setfoot">
+      <div id="setprog" hidden><div class="setbarbox"><div id="setbar"></div></div><div class="small" id="setptxt" style="max-width:none;margin-top:5px" aria-live="polite"></div></div>
+      <div class="small" id="seterr" style="max-width:none"></div>
+      <div class="small" id="settot" style="max-width:none"></div>
+      <div class="setbtns"><button class="btn solid big" id="setinst">Download and install</button><button class="btn solid big" id="setgo">Continue</button></div>
+    </div>
+  </div></div>
+<footer id="foot">The Combined Word–Colour Dictionary (CWCD). Values are baseline-subtracted distributions over 11 basic colours. Association mode: 36,684 words. Referent mode: 5,235 words.<br>Values: <a href="LICENSE-DATA" target="_blank" rel="noopener">CC BY-NC 4.0</a> (non-commercial). Sources and their terms: <a href="ATTRIBUTION.md" target="_blank" rel="noopener">ATTRIBUTION.md</a>. The human data shown keep their publishers' terms.</footer>
+</main>
+<script>
+const COL={black:["black","#111111"],blue:["blue","#2b6cd4"],brown:["brown","#8b5a2b"],grey:["grey","#9a9a9a"],green:["green","#3f9d3f"],orange:["orange","#f28c28"],pink:["pink","#f29ac2"],purple:["purple","#8a4fc7"],red:["red","#d93b3b"],white:["white","#f7f7f7"],yellow:["yellow","#f2d022"]};
+const DARKTXT={white:1,yellow:1,pink:1,orange:1,grey:1};
+const GN={img:"Image",txt:"Text",llm:"LLM"};
+const MN={compsyn:["comp-syn","img"],hu2022:["Hu","img"],lin2013:["Lin","img"],lindner:["Lindner","img"],ozbal:["Özbal image","img"],rathore:["Rathore","img"],screenshot:["Screenshot","img"],text2colors:["Text2Colors","img"],gencolor:["GenColor","img"],
+  havasi:["Havasi","txt"],mohammad:["Mohammad","txt"],ozbal_lsa:["Özbal LSA","txt"],ozbal_mi:["Özbal MI","txt"],setlur:["Setlur","txt"],word2color:["Word2Color","txt"],grefenstette:["Grefenstette","txt"],quasimodo:["Quasimodo","txt"],vicomte:["ViComTe","txt"],
+  mukherjee:["Mukherjee-style","llm"],zhang:["Zhang-style","llm"],paik:["Paik cloze","llm"]};
+const $=id=>document.getElementById(id);
+const dec8=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));const dec=s=>new Float32Array(dec8(s).buffer);let SRV=null;const STATICNOTE="This page matches words as they are written, without base forms or parts of speech; the installed module analyses the text with spaCy and in referent mode counts nouns only.";
+let TXT=null,STOP=new Set(),vw="word",tmode="assoc",tsrc="comp";let HUM={dist:{},top:{}},src="comp",hsel="mean";const FIELDNOTE="S: 0 is the level of a random word; the bar is the rank among dictionary words. U is read only where S is high. In the picture, the area of the colour box follows S (smallest at S ≤ 0, filling the frame at the S of the top 1% of words; hatching is empty space), and colour patches merge when U is high and scatter when U is low.";let D=null,C=[],IDX=new Map(),REFROW=new Map(),mode="assoc",want="assoc",cur=null,METH={},sorted={};
+function prep(m){const o={m:dec(m.m),g:{},U:m.U,S:m.S,z:m.z};for(const k in m.g)o.g[k]=dec(m.g[k]);return o}
+function row(buf,i){const a=Array.from(buf.subarray(i*11,i*11+11));const s=a.reduce((x,y)=>x+y,0);return s?a.map(v=>v/s):null}
+function pct(arr,key,v){if(v==null)return null;const s=sorted[key]||(sorted[key]=Float64Array.from(arr.filter(x=>x!=null)).sort());let lo=0,hi=s.length;while(lo<hi){const mid=(lo+hi)>>1;if(s[mid]<=v)lo=mid+1;else hi=mid}return lo/s.length}
+function strip(el,p,labels){el.innerHTML="";if(!p){el.innerHTML='<span class="none" style="flex:1;color:var(--muted)">no distribution</span>';return}
+  C.forEach((c,k)=>{if(p[k]<=0)return;const s=document.createElement("span");s.style.flex=p[k]+" 0 0";s.style.background=COL[c][1];s.style.color=DARKTXT[c]?"#111":"#fff";s.title=COL[c][0]+" "+(p[k]*100).toFixed(1)+"%";if(labels&&p[k]>=.07)s.textContent=Math.round(p[k]*100)+"%";el.appendChild(s)})}
+function pie(p,ord,id){const g=$(id||"pie");g.innerHTML="";if(!p)return;const NS="http://www.w3.org/2000/svg",R=100,r=56;let a=-Math.PI/2;
+  const pt=(rad,t)=>(rad*Math.cos(t)).toFixed(2)+" "+(rad*Math.sin(t)).toFixed(2);
+  C.forEach((c,k)=>{const v=p[k];if(v<=0)return;const b=a+v*2*Math.PI*.99999,big=v>.5?1:0,e=document.createElementNS(NS,"path");
+    e.setAttribute("d","M"+pt(R,a)+"A"+R+" "+R+" 0 "+big+" 1 "+pt(R,b)+"L"+pt(r,b)+"A"+r+" "+r+" 0 "+big+" 0 "+pt(r,a)+"Z");e.setAttribute("fill",COL[c][1]);e.setAttribute("stroke","var(--panel)");e.setAttribute("stroke-width","1.2");
+    const t=document.createElementNS(NS,"title");t.textContent=COL[c][0]+" "+(v*100).toFixed(1)+"%";e.appendChild(t);g.appendChild(e);
+    if(v>=.07){const m=(a+b)/2,x=document.createElementNS(NS,"text");x.setAttribute("x",(78*Math.cos(m)).toFixed(1));x.setAttribute("y",(78*Math.sin(m)+3.5).toFixed(1));x.setAttribute("text-anchor","middle");x.setAttribute("fill",DARKTXT[c]?"#111":"#fff");x.textContent=Math.round(v*100)+"%";g.appendChild(x)}a=b});
+  const ring=document.createElementNS(NS,"circle");ring.setAttribute("r",R);ring.setAttribute("fill","none");ring.setAttribute("stroke","var(--line)");g.appendChild(ring);
+  for(const [txt,y,fs,fam] of [[COL[ord[0][1]][0],-2,"19px","var(--display)"],[(ord[0][0]*100).toFixed(0)+"%",18,"13px","var(--mono)"]]){const x=document.createElementNS(NS,"text");x.setAttribute("text-anchor","middle");x.setAttribute("y",y);x.setAttribute("fill","currentColor");x.style.fontSize=fs;x.style.fontFamily=fam;x.style.fontWeight=600;x.textContent=txt;g.appendChild(x)}}
+function bars(p,bid,lid){const mx=Math.max(...(p||[1]));$(bid).innerHTML="";$(lid).innerHTML="";
+  C.forEach((c,k)=>{const b=document.createElement("div");b.className="b";b.innerHTML='<span class="v">'+(p?(p[k]*100).toFixed(0):"")+'</span><i style="height:'+(p?p[k]/mx*82:0)+'%;background:'+COL[c][1]+'"></i>';$(bid).appendChild(b);const l=document.createElement("span");l.textContent=COL[c][0];$(lid).appendChild(l)})}
+function seedRand(str){let h=2166136261;for(const ch of str){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return()=>{h^=h<<13;h^=h>>>17;h^=h<<5;return((h>>>0)%100000)/100000}}
+function paint(word,p,sp,up,cvId,inId){const cv=$(cvId||"cv"),x=cv.getContext("2d"),W=cv.width,H=cv.height,r=seedRand(word),sc=1-(up==null?.5:up);
+  const order=C.map((c,k)=>[p[k],c]).sort((a,b)=>b[0]-a[0]);x.globalCompositeOperation="source-over";x.fillStyle=COL[order[0][1]][1];x.fillRect(0,0,W,H);
+  for(const [v,c] of order.slice(1)){if(v<.02)continue;const n=Math.max(1,Math.round(v*(5+26*sc)));for(let i=0;i<n;i++){const R=Math.sqrt(v/n)*W*.62;x.beginPath();x.fillStyle=COL[c][1];x.globalAlpha=.92;x.arc(r()*W,r()*H,R,0,7);x.fill()}}
+  const v0=order[0][0];const n0=Math.round(v0*6);for(let i=0;i<n0;i++){x.beginPath();x.fillStyle=COL[order[0][1]][1];x.globalAlpha=.9;x.arc(r()*W,r()*H,Math.sqrt(v0/Math.max(n0,1))*W*.4,0,7);x.fill()}
+  x.globalAlpha=1;const k=Math.max(.1,Math.sqrt(sp))*100,b=$(inId||"inner");b.style.width=k+"%";b.style.height=k+"%";b.style.borderRadius=(4+13*k/100)+"px"}
+function show(word,keep){if(!keep)$("spell").hidden=true;if(vw!=="word"){if(IDX.has(word))cur=word;return}const i=IDX.get(word);$("mA").setAttribute("aria-pressed",want==="assoc");$("mR").setAttribute("aria-pressed",want==="ref");$("sC").setAttribute("aria-pressed",src==="comp");$("sH").setAttribute("aria-pressed",src==="human");
+  if(i==null){if(!word)return;const am=american(word);if(am){$("spell").hidden=false;$("spell").textContent="“"+word+"” is shown under its American spelling, “"+am+"”.";return show(am,true)}$("spell").hidden=true;$("msg").hidden=true;$("view").hidden=false;$("nonebox").hidden=false;$("body").hidden=true;$("q").value=word;$("nw").textContent=word;$("nt").textContent="is not in the dictionary";$("nchips").innerHTML="";$("np").textContent="The dictionary holds 36,684 words. Check the spelling (the dictionary uses American spelling), or type another word.";return}
+  cur=word;$("msg").hidden=true;$("view").hidden=false;$("q").value=word;try{history.replaceState(null,"","#"+word)}catch(e){}
+  const hasRef=REFROW.has(i);mode=(want==="ref"&&hasRef)?"ref":"assoc";
+  $("mA").setAttribute("aria-pressed",want==="assoc");$("mR").setAttribute("aria-pressed",want==="ref");
+  const noRef=want==="ref"&&!hasRef,H=noRef?null:humanInfo(word),noHum=!noRef&&src==="human"&&!H.rows.length,none=noRef||noHum;
+  $("sC").setAttribute("aria-pressed",src==="comp");$("sH").setAttribute("aria-pressed",src==="human");
+  $("nonebox").hidden=!none;$("body").hidden=none;
+  if(none){$("nw").textContent=word;$("nt").textContent=noRef?"has no referent value":(H.tops.length?"has no colour distribution from people":"has no human data")+(mode==="ref"?" in referent mode":"");
+    $("np").textContent=noRef?"A referent value is given only to words that name a visible object or substance. This word has an association value. Switch to Association to see it, or type another word.":"People’s colour responses are available for a few hundred words only. Switch to Computed value to see this word’s dictionary value, or type another word.";const ch=$("nchips");ch.innerHTML="";if(noHum&&H.tops.length){
+      ch.innerHTML='<div class="nlab">What these sources do give is the single most frequent colour:</div>'+H.tops.map(t=>'<div class="nchip">'+t[1].map(c=>'<i style="background:'+COL[C[c]][1]+'"></i><b>'+COL[C[c]][0]+"</b>").join("")+"<span>"+t[0].label.split(" —")[0]+"</span></div>").join("")}return}
+  const M=mode==="assoc"?D.assoc:D.ref,j=mode==="assoc"?i:REFROW.get(i),pc=row(M.m,j),useH=src==="human",one=useH?H.rows.find(r=>r[3]===hsel):null,p=useH?(one?one[1]:H.mean):pc,hname=!useH?"":one?one[0].label.split(" (")[0]:H.rows.length>1?"mean of "+H.rows.length+" sources":H.rows[0][0].label.split(" (")[0];
+  $("word").textContent=word;$("tag").textContent=(mode==="assoc"?"Association mode":"Referent mode")+" · "+(useH?"human data: "+hname:mode==="assoc"?"the colour that comes to mind":"the colour of the thing itself");
+  const ord=C.map((c,k)=>[p?p[k]:0,c]).sort((a,b)=>b[0]-a[0]);
+  const S=M.S[j],U=M.U[j],sp=pct(M.S,mode+"S",S),up=pct(M.U,mode+"U",U);
+  const top=sorted[mode+"S"][Math.floor(sorted[mode+"S"].length*.99)],viv=Math.min(1,Math.max(0,S/top));
+  if(p){paint(word+mode+(useH?"h":""),p,useH?1:viv,useH?null:up);$("topdot").style.background=COL[ord[0][1]][1];$("topname").textContent=COL[ord[0][1]][0];$("topval").textContent=(ord[0][0]*100).toFixed(0)+"%";
+    $("top3").textContent="Next: "+ord.slice(1,3).map(o=>COL[o[1]][0]+" "+(o[0]*100).toFixed(0)+"%").join(" · ")}
+  $("S").textContent=(S>0?"+":"")+S.toFixed(2);$("Sp").textContent="top "+Math.max(.1,(1-sp)*100).toFixed(sp>.99?1:0)+"%";$("Sm").style.width=(sp*100)+"%";
+  $("U").textContent=U==null?"—":U.toFixed(2);$("Up").textContent=U==null?"not computed":(S==null||S<=0)?"S is at or below an ordinary word — not interpreted":"top "+Math.max(.1,(1-up)*100).toFixed(up>.99?1:0)+"%";$("Um").style.width=U==null?"0":(up*100)+"%";
+  
+  for(const [id,on] of [["cardS",!useH],["cardU",!useH],["cardN",useH],["cardA",useH]])$(id).hidden=!on;
+  if(useH){$("Nlist").innerHTML=(one?[one]:H.rows).map(r=>'<div class="row"><span>'+r[0].label.split(" (")[0]+'</span><span class="num">'+(r[2]?"n = "+r[2]:"n not given")+"</span></div>").join("");
+    const ag=1-jsd(pc,p);$("A").textContent=ag.toFixed(2);$("Am").style.width=(ag*100)+"%";$("Anote").textContent="Computed value: S "+(S>0?"+":"")+S.toFixed(2)+(U==null?"":", U "+U.toFixed(2))+"."}
+  $("disth").textContent="Distribution over 11 colours ("+(useH?"human data: "+hname:"dictionary value")+", sums to 1)";
+  const pk=$("hpick");pk.hidden=!(useH&&H.rows.length>1);if(!pk.hidden){pk.innerHTML='<span class="small">Shown above:</span>';for(const [key,lab] of [["mean","Mean of "+H.rows.length+" sources"],...H.rows.map(r=>[r[3],r[0].label.split(" (")[0]])]){const b=document.createElement("button");b.textContent=lab;b.setAttribute("aria-pressed",(one?one[3]:"mean")===key);b.onclick=()=>{hsel=key;show(cur)};pk.appendChild(b)}}
+  const dtop=C.indexOf(ord[0][1]);$("badges").innerHTML=H.tops.map(t=>'<span class="badge'+(t[1].includes(dtop)?" ok":"")+'">'+(t[1].includes(dtop)?"✓ ":"")+t[0].label.split(" —")[0]+(t[1].includes(dtop)?" top colour matches":" top colour: "+t[1].map(c=>COL[C[c]][0]).join(" / "))+"</span>").join("");
+  $("humcard").style.order=useH?-1:9;const cut=$("cut");cut.style.order=useH?0:8;$("cutl").textContent=useH?"Computed value":"Human data";cut.dataset.h=useH?1:0;
+  $("fieldnote").textContent=useH?"Human data fill the whole frame; with several sources the picture shows their equal-weight mean. S and U are computed from the three groups, so they are not shown for human data. n is the number of respondents for this word.":FIELDNOTE;
+  pie(p,ord);
+  bars(p,"bars","lab");
+  $("groups").innerHTML="";{const d=document.createElement("div");d.className="line";d.innerHTML='<span><b>Dictionary value</b></span><div class="strip thin"></div><span class="num small">S '+(S>0?"+":"")+S.toFixed(2)+"</span>";$("groups").appendChild(d);strip(d.children[1],pc)}
+  for(const g of ["img","txt","llm"]){const d=document.createElement("div");d.className="line";d.innerHTML="<span>"+GN[g]+' group</span><div class="strip thin"></div><span class="num small">'+(M.z[g][j]==null?"—":(M.z[g][j]>0?"+":"")+M.z[g][j].toFixed(2))+"</span>";$("groups").appendChild(d);strip(d.children[1],row(M.g[g],j))}
+  $("modes").innerHTML="";const pa=row(D.assoc.m,i),pr=hasRef?row(D.ref.m,REFROW.get(i)):null;
+  for(const [nm,pp,ok] of [["Association",pa,true],["Referent",pr,hasRef]]){const d=document.createElement("div");d.className="line";d.innerHTML="<span>"+nm+'</span><div class="strip thin"></div><span></span>';$("modes").appendChild(d);if(ok)strip(d.children[1],pp);else d.children[1].outerHTML='<span class="none">no referent value</span>'}
+  $("modenote").textContent=hasRef?"The word names a visible object or substance, so it has both values.":"The word did not pass the referent gate, so it has an association value only.";
+  human(word,pc,H);$("cut").hidden=$("humcard").hidden;
+  if(METH[mode])methods();else{$("methods").innerHTML='<span class="small">Loading method values…</span>';loadMethods(mode)}}
+function jsd(a,b){let s=0;for(let k=0;k<11;k++){const m=(a[k]+b[k])/2;if(a[k]>0)s+=a[k]*Math.log2(a[k]/m)/2;if(b[k]>0)s+=b[k]*Math.log2(b[k]/m)/2}return s}
+function humanInfo(word){const rows=[],tops=[];
+  for(const k in HUM.dist){const h=HUM.dist[k];if(h.mode!==mode)continue;const j=h.idx.get(word);if(j==null)continue;const a=Array.from(h.q.subarray(j*11,j*11+11)),sm=a.reduce((x,y)=>x+y,0);rows.push([h,a.map(v=>v/sm),h.n?h.n[j]:null,k])}
+  for(const k in HUM.top){const h=HUM.top[k];if(h.mode!==mode)continue;const j=h.idx.get(word);if(j!=null&&h.top[j].length)tops.push([h,h.top[j]])}
+  let mean=null;if(rows.length){mean=Array(11).fill(0);rows.forEach(r=>r[1].forEach((v,k)=>mean[k]+=v/rows.length))}return{rows,tops,mean}}
+function human(word,p,H){const box=$("human");box.innerHTML="";const rows=H.rows,tops=H.tops,agree=[];
+  const add=(nm,right,fill)=>{const d=document.createElement("div");d.className="line h";d.innerHTML="<span>"+nm+'</span><div class="strip thin"></div><span class="num small">'+(right||"")+"</span>";box.appendChild(d);fill(d.children[1]);return d};
+  if(!rows.length&&!tops.length){$("humcard").hidden=true;return}$("humcard").hidden=false;
+  for(const [h,hp,n] of rows){add(h.label,n?"n = "+n:"n not given",el=>strip(el,hp));agree.push(h.label.split(" (")[0].split(" —")[0]+" "+(1-jsd(p,hp)).toFixed(2))}
+  if(rows.length>1){add("Mean of these "+rows.length+" sources","equal weight",el=>strip(el,H.mean));agree.push("mean "+(1-jsd(p,H.mean)).toFixed(2))}
+  const dt=p?p.indexOf(Math.max(...p)):-1;
+  for(const [h,t] of tops){const hit=t.includes(dt);add(h.label,"top colour only",el=>{el.outerHTML='<span class="tops">'+t.map(c=>'<i class="dot" style="background:'+COL[C[c]][1]+'"></i>'+COL[C[c]][0]).join(" · ")+' <span class="small">— '+(hit?"same as":"differs from")+" the dictionary’s strongest colour ("+COL[C[dt]][0]+")</span></span>"})}
+  let note="";if(rows.length)note+="What people were asked — "+rows.map(r=>r[0].label.split(" (")[0]+": "+r[0].asked).join("; ")+". Agreement with the dictionary value (1 − JSD): "+agree.join(" · ")+". n is the number of respondents for this word. ";
+  $("humnote").textContent=note;$("humwhy").hidden=!tops.length}
+
+const SAMPLE="The harbour was quiet at dawn. Grey fog lay over the water, and the fishing boats rocked against the pier. A woman in a red coat carried a basket of lemons past the bakery, where the smell of fresh bread drifted into the street. Behind the hills the forest was still dark, but the sky was turning pink above the lighthouse. By noon the sun had burned the fog away. Children ran along the beach with a kite, the sand was hot, and the sea shone like glass. In the evening a storm came in from the west. Thunder rolled over the roofs, rain hammered the windows, and the old dog hid under the kitchen table until the night was calm again.";
+function setView(v){vw=v;$("vW").setAttribute("aria-selected",v==="word");$("vT").setAttribute("aria-selected",v==="text");
+  document.querySelector(".search").hidden=v==="text";$("chips").hidden=v==="text";$("wsegs").hidden=v==="text";$("tview").hidden=v!=="text";
+  if(v==="text"){$("view").hidden=true;$("msg").hidden=true;$("tA").setAttribute("aria-pressed",tmode==="assoc");$("tR").setAttribute("aria-pressed",tmode==="ref");try{history.replaceState(null,"","#tab-text")}catch(e){}}else if(cur)show(cur)}
+let SPELL=[];function american(w){const f=new Set();for(const [re,to] of SPELL){const c=w.replace(re,to);if(c!==w&&IDX.has(c))f.add(c)}return f.size===1?[...f][0]:null}
+function baseForm(w){if(IDX.has(w))return w;const c=[];if(w.endsWith("'s"))c.push(w.slice(0,-2));if(w.endsWith("ies"))c.push(w.slice(0,-3)+"y");if(w.endsWith("es"))c.push(w.slice(0,-2));if(w.endsWith("s"))c.push(w.slice(0,-1));
+  if(w.endsWith("ied"))c.push(w.slice(0,-3)+"y");if(w.endsWith("ed")){c.push(w.slice(0,-2),w.slice(0,-1));if(w.length>4&&w[w.length-3]===w[w.length-4])c.push(w.slice(0,-3))}
+  if(w.endsWith("ing")){c.push(w.slice(0,-3),w.slice(0,-3)+"e");if(w.length>5&&w[w.length-4]===w[w.length-5])c.push(w.slice(0,-4))}
+  for(const x of c)if(x.length>=2&&IDX.has(x))return x;const am=american(w);if(am)return am;for(const x of c){if(x.length<2)continue;const a=american(x);if(a)return a}return null}
+function wvec(i,m){const M=m==="assoc"?D.assoc:D.ref,j=m==="assoc"?i:REFROW.get(i);if(j==null)return null;const p=row(M.m,j),T=TXT[m][j];return p&&T>0?{p,T}:null}
+function hword(b,m){const ps=[];for(const k in HUM.dist){const h=HUM.dist[k];if(h.mode!==m)continue;const j=h.idx.get(b);if(j==null)continue;const a=Array.from(h.q.subarray(j*11,j*11+11)),sm=a.reduce((x,y)=>x+y,0);ps.push(a.map(v=>v/sm))}
+  let p=null;if(ps.length){p=Array(11).fill(0);ps.forEach(q=>q.forEach((v,k)=>p[k]+=v/ps.length))}const tops=[];for(const k in HUM.top){const h=HUM.top[k];if(h.mode!==m)continue;const j=h.idx.get(b);if(j!=null&&h.top[j].length)tops.push(h.top[j])}return{p,k:ps.length,tops}}
+function vbars(v,bid,lid){const mx=Math.max(...v,1);$(bid).innerHTML="";$(lid).innerHTML="";C.forEach((c,k)=>{const b=document.createElement("div");b.className="b";b.innerHTML='<span class="v">'+(Math.round(v[k]*10)/10)+'</span><i style="height:'+(v[k]/mx*80)+'%;background:'+COL[c][1]+'"></i>';$(bid).appendChild(b);const l=document.createElement("span");l.textContent=COL[c][0];$(lid).appendChild(l)})}
+async function analyse(){const text=$("tx").value;$("tC").setAttribute("aria-pressed",tsrc==="comp");$("tH").setAttribute("aria-pressed",tsrc==="human");
+  if(!text.trim()){$("tmsg").textContent="Paste some text first.";return}
+  if(!TXT){$("tmsg").textContent="Loading…";try{TXT=await (await fetch("text.json")).json();STOP=new Set(TXT.stop)}catch(e){$("tmsg").textContent="Could not load the text data.";return}}
+  $("tmsg").textContent="";const m=tmode,hu=tsrc==="human";$("tA").setAttribute("aria-pressed",m==="assoc");$("tR").setAttribute("aria-pressed",m==="ref");
+  let SERV=null;if(SRV){$("tmsg").textContent="Analysing…";try{const rs=await fetch("api/tokens",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,mode:tmode})}),o=await rs.json();if(!rs.ok){$("tmsg").textContent=o.backend_missing?"Text analysis needs spaCy and its model: "+SRV.text_backend.how:"Could not analyse the text: "+o.error;return}SERV=o.sentences;$("tmsg").textContent=""}catch(e){$("tmsg").textContent="Could not reach the local server.";return}}
+  const sents=SERV?SERV.map((x,i)=>text.slice(i?SERV[i-1].end:0,i===SERV.length-1?text.length:x.end)):(text.match(/[^.!?\n]+[.!?]*\s*/g)||[text]),tot=Array(11).fill(0),htot=Array(11).fill(0),votes=Array(11).fill(0),by=new Map(),hby=new Map(),oov=new Map(),out=[];
+  let nTok=0,nContent=0,nRefSkip=0,nH=0,nV=0;const srows=[],hcache=new Map();
+  const sAll=TXT[m].slice().sort((a,b)=>a-b),Tq=sAll[Math.floor(sAll.length*.95)]||1;
+  let si=-1;for(const sen of sents){si++;const sv=Array(11).fill(0),hv=Array(11).fill(0);let last=0;const re=/[A-Za-z]+(?:['’][A-Za-z]+)*/g;let mt,ti=0;const off=SERV?(si?SERV[si-1].end:0):0;
+    const next=()=>{if(!SERV){const x=re.exec(sen);if(!x)return null;const low=x[0].toLowerCase().replace("’","'");if(STOP.has(low))return{index:x.index,0:x[0],kind:"p",low};const b=baseForm(low);return{index:x.index,0:x[0],kind:b==null?"o":"w",b,low}}
+      for(;;){const t=SERV[si].toks[ti++];if(!t)return null;if(t[2]==="p"&&!t[4])continue;return{index:t[0]-off,0:text.slice(t[0],t[1]),kind:t[2],b:t[3],low:text.slice(t[0],t[1]).toLowerCase()}}};
+    while((mt=next())){out.push([sen.slice(last,mt.index),null]);last=mt.index+mt[0].length;nTok++;const low=mt.low;
+      if(mt.kind==="p"){out.push([mt[0],null]);continue}
+      if(mt.kind==="x"){out.push([mt[0],mt.b!=null&&IDX.has(mt.b)?{b:mt.b}:null]);continue}   // referent mode: not a noun, so not a content word here
+      nContent++;const b=mt.kind==="o"?null:mt.b,i=b==null?null:IDX.get(b);
+      if(i==null){oov.set(low,(oov.get(low)||0)+1);out.push([mt[0],"o"]);continue}const info={b};
+      const v=wvec(i,m);if(v){v.p.forEach((x,k)=>{tot[k]+=x*v.T;sv[k]+=x*v.T});const e=by.get(b)||{n:0,T:v.T,p:v.p};e.n++;by.set(b,e);info.T=v.T;info.top=v.p.indexOf(Math.max(...v.p))}else if(m==="ref"&&!REFROW.has(i))nRefSkip++;
+      let h=hcache.get(b);if(!h){h=hword(b,m);hcache.set(b,h)}
+      if(h.p){nH++;h.p.forEach((x,k)=>{htot[k]+=x;hv[k]+=x});const e=hby.get(b)||{n:0,p:h.p,k:h.k};e.n++;hby.set(b,e);info.hp=h.p;info.htop=h.p.indexOf(Math.max(...h.p))}
+      if(h.tops.length){nV++;h.tops.forEach(t=>t.forEach(c=>votes[c]+=1/t.length));info.vtop=h.tops[0][0]}
+      out.push([mt[0],info])}
+    out.push([sen.slice(last),null]);const ss=sv.reduce((a,b)=>a+b,0),hs=hv.reduce((a,b)=>a+b,0);if(sen.trim())srows.push([sen.trim(),ss?sv.map(x=>x/ss):null,hs?hv.map(x=>x/hs):null])}
+  const sum=tot.reduce((a,b)=>a+b,0),hsum=htot.reduce((a,b)=>a+b,0),vsum=votes.reduce((a,b)=>a+b,0),pc=sum?tot.map(x=>x/sum):null,ph=hsum?htot.map(x=>x/hsum):null;
+  const fail=hu?(!hsum&&!vsum):!sum;$("tnone").hidden=!fail;$("tres").hidden=fail;
+  if(fail){$("tnt").textContent=hu?"No word in this text has human data"+(m==="ref"?" in referent mode":""):m==="ref"?"No word in this text has a referent value":"No dictionary word with a colour signal was found";$("tnp").textContent=hu?"People’s colour responses exist for a limited set of words. Switch to Computed value to see the profile from dictionary values.":"Try another text, or switch mode.";return}
+  const p=hu?ph:pc,modeName=m==="assoc"?"Association mode":"Referent mode";
+  $("ttag").textContent=modeName+" · "+(hu?(ph?"human data, "+nH+" of "+nContent+" content words":"no human distributions in this text"):"whole text");
+  const inner=$("inner2");if(p){paint("text"+text.length+m+tsrc,p,1,null,"cv2","inner2");const ord=C.map((c,k)=>[p[k],c]).sort((a,b)=>b[0]-a[0]);
+    $("ttopdot").style.background=COL[ord[0][1]][1];$("ttopname").textContent=COL[ord[0][1]][0];$("ttopval").textContent=(ord[0][0]*100).toFixed(0)+"%";$("ttop3").textContent="Next: "+ord.slice(1,3).map(o=>COL[o[1]][0]+" "+(o[0]*100).toFixed(0)+"%").join(" · ");
+    $("tdistcard").hidden=false;$("tdisth").textContent="Distribution over 11 colours ("+(hu?"human data, each occurrence counts once":"text profile")+", sums to 1)";pie(p,ord,"tpie");bars(p,"tbars","tlab")}
+  else{inner.style.width="0";inner.style.height="0";$("ttopdot").style.background="transparent";$("ttopname").textContent="—";$("ttopval").textContent="";$("ttop3").textContent="No word here has a colour distribution from people.";$("tdistcard").hidden=true}
+  if(hu){$("th2").textContent="Words with human distributions";$("tn").textContent=nH;$("tn2").textContent=hby.size+" different words";$("tn3").textContent="of "+nContent+" content words ("+(nContent?(nH/nContent*100).toFixed(0):0)+"%).";
+    $("th3").textContent="Words with a top colour (NRC, SWOW)";const cv=nContent?nV/nContent:0;$("tcov").textContent=(cv*100).toFixed(0)+"%";$("tcov2").textContent=nV+" of "+nContent+" content words";$("tcovm").style.width=(cv*100)+"%"}
+  else{const used=[...by.values()].reduce((a,e)=>a+e.n,0);$("th2").textContent="Words counted";$("tn").textContent=used;$("tn2").textContent=by.size+" different words";$("tn3").textContent=nTok+" words in the text; "+(nTok-nContent)+(SRV?" left out (function words, numbers, names outside the dictionary"+(m==="ref"?", words that are not nouns":"")+")":" function words left out")+(m==="ref"?"; "+nRefSkip+" without a referent value":"")+".";
+    $("th3").textContent="Content words counted";const cov=nContent?used/nContent:0;$("tcov").textContent=(cov*100).toFixed(0)+"%";$("tcov2").textContent=used+" of "+nContent+" content words";$("tcovm").style.width=(cov*100)+"%"}
+  $("tvotes").hidden=!(hu&&vsum);if(hu&&vsum){vbars(votes,"tvb","tvl");$("tvn").textContent="Counts, not a distribution: each word gives one vote per source to its single most frequent colour ("+nV+" word occurrences; a tie splits the vote). NRC and SWOW give only that one colour, so they are not mixed into the distribution above."}
+  $("ttexth").textContent=hu?"The text, with words that have human data":"The text, coloured by each word’s strongest colour";
+  $("ttnote").textContent=hu?"Filled = the word has a colour distribution from people (its strongest colour). Underlined in colour = only a top colour from NRC or SWOW. Click a word for a quick look.":"Stronger tint = the word adds more to the profile. Uncoloured words are function words or not in the dictionary (dotted underline). Click a word for a quick look.";
+  const tt=$("ttext");tt.innerHTML="";for(const [str,info] of out){if(info==null){tt.appendChild(document.createTextNode(str));continue}const sp=document.createElement("span");sp.textContent=str;
+    if(info==="o"){sp.className="o";sp.title="not in the dictionary"}
+    else{let c=null,a=1,cls="t";if(hu){if(info.hp)c=C[info.htop],a=.85;else if(info.vtop!=null){c=C[info.vtop];cls="u"}}else if(info.T!=null){c=C[info.top];a=.18+.82*Math.min(1,info.T/Tq)}
+      if(c){sp.className=cls;if(cls==="u")sp.style.borderBottomColor=COL[c][1];else{sp.style.background=COL[c][1]+Math.round(a*255).toString(16).padStart(2,"0");sp.style.color=a>.55?(DARKTXT[c]?"#111":"#fff"):"inherit"}sp.title=info.b+" · "+COL[c][0];sp.onclick=()=>mini(info.b)}}
+    tt.appendChild(sp)}
+  $("twh").textContent=hu?"Words with human distributions":"Words that add most";
+  const tw=$("twords");tw.innerHTML="";const list=hu?[...hby.entries()].map(([w,e])=>[w,e,e.n/Math.max(hsum,1)]):[...by.entries()].map(([w,e])=>[w,e,e.n*e.T/sum]);
+  list.sort((a,b)=>b[2]-a[2]).slice(0,14).forEach(([w,e,sh])=>{const d=document.createElement("div");d.className="line t";d.innerHTML='<span><a href="#'+w+'">'+w+"</a>"+(e.n>1?" ×"+e.n:"")+'</span><div class="strip thin"></div><span class="num small">'+(sh*100).toFixed(1)+"%</span>";d.querySelector("a").onclick=ev=>{ev.preventDefault();mini(w)};tw.appendChild(d);strip(d.children[1],e.p)});
+  if(!list.length)tw.innerHTML='<span class="small">None in this text.</span>';
+  const ts=$("tsent");ts.innerHTML="";srows.slice(0,40).forEach(([t,sp,hp])=>{const d=document.createElement("div");d.className="line s";d.innerHTML="<span></span><div class=\"strip thin\"></div>";d.children[0].textContent=t;d.children[0].title=t;ts.appendChild(d);strip(d.children[1],hu?hp:sp)});$("tsentn").textContent=srows.length>40?"First 40 of "+srows.length+" sentences.":"";
+  const ov=[...oov.entries()].sort((a,b)=>b[1]-a[1]);$("toov").textContent=ov.length?ov.slice(0,80).map(([w,n])=>w+(n>1?" ×"+n:"")).join(", ")+(ov.length>80?" … ("+ov.length+" in all)":""):"Every content word was found.";
+  $("tcutl").textContent=hu?"Computed value":"Human data";$("tcmph").textContent=hu?"The same text from dictionary values":"The same text from human data";const cb=$("tcmpb");cb.innerHTML="";
+  const addc=(nm,right,pp)=>{const d=document.createElement("div");d.className="line h";d.innerHTML="<span>"+nm+'</span><div class="strip thin"></div><span class="num small">'+right+"</span>";cb.appendChild(d);strip(d.children[1],pp)};
+  if(hu)addc("Computed profile (all dictionary words)",pc?nIn+" words":"",pc);
+  else{addc("Human distributions",ph?nH+" words":"none",ph);if(vsum)addc("NRC · SWOW top-colour votes (share of votes)",nV+" words",votes.map(x=>x/vsum))}
+  $("tcmpn").textContent=(ph&&pc?"Agreement between the human-data profile and the computed profile (1 − JSD): "+(1-jsd(pc,ph)).toFixed(2)+". ":"")+"The human-data profile uses only the "+nH+" word occurrences that have a colour distribution from people; the computed profile uses every dictionary word, weighted by strength."}
+function mini(word){const i=IDX.get(word);if(i==null)return;const m=REFROW.has(i)&&tmode==="ref"?"ref":"assoc",M=m==="assoc"?D.assoc:D.ref,j=m==="assoc"?i:REFROW.get(i),hu=tsrc==="human";
+  $("pm").textContent=(m==="assoc"?"Association mode":"Referent mode")+(tmode==="ref"&&m==="assoc"?" (no referent value for this word)":"")+" · "+(hu?"human data":"computed value");$("pw").textContent=word;
+  const box=$("prows");box.innerHTML="";const add=(nm,right,pp)=>{const d=document.createElement("div");d.className="line p";d.innerHTML="<span>"+nm+'</span><div class="strip thin"></div><span class="num small">'+right+"</span>";box.appendChild(d);strip(d.children[1],pp)};
+  const head=(p,extra)=>{const t=p?p.indexOf(Math.max(...p)):-1;$("pdot").style.background=t<0?"transparent":COL[C[t]][1];$("ptop").textContent=t<0?"—":COL[C[t]][0]+" "+(p[t]*100).toFixed(0)+"%";$("psu").textContent=extra};
+  if(hu){const rows=[],tops=[];for(const k in HUM.dist){const h=HUM.dist[k];if(h.mode!==m)continue;const q=h.idx.get(word);if(q==null)continue;const a=Array.from(h.q.subarray(q*11,q*11+11)),sm=a.reduce((x,y)=>x+y,0);rows.push([h,a.map(v=>v/sm),h.n?h.n[q]:null])}
+    for(const k in HUM.top){const h=HUM.top[k];if(h.mode!==m)continue;const q=h.idx.get(word);if(q!=null&&h.top[q].length)tops.push([h,h.top[q]])}
+    let mean=null;if(rows.length){mean=Array(11).fill(0);rows.forEach(r=>r[1].forEach((v,k)=>mean[k]+=v/rows.length))}
+    head(mean,rows.length>1?"  mean of "+rows.length+" sources":"");if(!mean)$("ptop").textContent="no colour distribution from people";
+    if(rows.length>1)add("<b>Mean of "+rows.length+" sources</b>","",mean);for(const [h,hp,n] of rows)add(h.label.split(" (")[0],n?"n = "+n:"",hp);
+    $("pnote").innerHTML=tops.length?"Single most frequent colour — "+tops.map(t=>t[0].label.split(" —")[0]+": "+t[1].map(c=>'<i class="dot" style="display:inline-block;width:11px;height:11px;vertical-align:-1px;background:'+COL[C[c]][1]+'"></i> '+COL[C[c]][0]).join(" / ")).join("; ")+".":rows.length?"":"No human data for this word."}
+  else{const p=row(M.m,j),S=M.S[j],U=M.U[j];head(p,"  S "+(S>0?"+":"")+S.toFixed(2)+(U==null?"":" · U "+U.toFixed(2)));
+    add("<b>Dictionary value</b>","",p);for(const g of ["img","txt","llm"])add(GN[g]+" group",M.z[g][j]==null?"—":(M.z[g][j]>0?"+":"")+M.z[g][j].toFixed(2),row(M.g[g],j));$("pnote").textContent=""}
+  $("popen").onclick=()=>{$("pop").hidden=true;src=hu?"human":"comp";want=m;setView("word");show(word)};$("pop").hidden=false;$("popx").focus()}
+$("popx").onclick=()=>{$("pop").hidden=true};$("pop").addEventListener("click",e=>{if(e.target===$("pop"))$("pop").hidden=true});document.addEventListener("keydown",e=>{if(e.key==="Escape")$("pop").hidden=true});
+function methods(){const T=METH[mode],i=IDX.get(cur),j=mode==="assoc"?i:REFROW.get(i),n=T.studies.length,box=$("methods");box.innerHTML="";$("mbtn").hidden=true;
+  for(const g of ["img","txt","llm"]){const h=document.createElement("div");h.className="grp";h.textContent=GN[g]+" group";box.appendChild(h);
+    T.studies.forEach((s,k)=>{if(MN[s][1]!==g)return;const d=document.createElement("div");d.className="line";d.innerHTML="<span>"+MN[s][0]+'</span><div class="strip thin"></div><span></span>';box.appendChild(d);
+      if(T.has[j*n+k]){const a=Array.from(T.q.subarray((j*n+k)*11,(j*n+k)*11+11)),sm=a.reduce((x,y)=>x+y,0);strip(d.children[1],a.map(v=>v/sm))}else d.children[1].outerHTML='<span class="none">no distribution (no value or no signal)</span>'})}}
+const LOADING={};async function loadMethods(m){if(LOADING[m])return;LOADING[m]=1;$("mbtn").hidden=true;try{const r=await (await fetch(m==="assoc"?"methods_assoc.json":"methods_ref.json")).json();METH[m]={studies:r.studies,has:dec8(r.has),q:dec(r.q)};if(m===mode&&cur)methods()}catch(e){LOADING[m]=0;$("methods").innerHTML="";$("mbtn").hidden=false;$("mbtn").textContent="Could not load method values. Load again"}}
+$("mbtn").onclick=()=>loadMethods(mode);
+$("vW").onclick=()=>setView("word");$("vT").onclick=()=>setView("text");
+$("tgo").onclick=()=>analyse();$("tsample").onclick=()=>{$("tx").value=SAMPLE;analyse()};
+const typed=()=>$("q").value.trim().toLowerCase()||cur;
+$("sC").onclick=()=>{src="comp";show(typed())};$("sH").onclick=()=>{src="human";show(typed())};
+$("mA").onclick=()=>{want="assoc";show(typed())};$("mR").onclick=()=>{want="ref";show(typed())};
+const rerun=()=>{if(!$("tres").hidden||!$("tnone").hidden||$("tx").value.trim())analyse()};$("tC").onclick=()=>{tsrc="comp";rerun()};$("tH").onclick=()=>{tsrc="human";rerun()};
+$("tA").onclick=()=>{tmode="assoc";$("tA").setAttribute("aria-pressed",true);$("tR").setAttribute("aria-pressed",false);if(!$("tres").hidden||$("tx").value.trim())analyse()};$("tR").onclick=()=>{tmode="ref";$("tA").setAttribute("aria-pressed",false);$("tR").setAttribute("aria-pressed",true);if(!$("tres").hidden||$("tx").value.trim())analyse()};
+const q=$("q"),sug=$("sug");let WORDS=[];
+function suggest(){const v=q.value.trim().toLowerCase();sug.innerHTML="";if(!v){sug.style.display="none";return}let n=0;
+  for(const w of WORDS){if(w.startsWith(v)){const b=document.createElement("button");b.type="button";b.textContent=w;b.onclick=()=>{sug.style.display="none";show(w)};sug.appendChild(b);if(++n>=8)break}}sug.style.display=n?"block":"none"}
+q.addEventListener("input",suggest);q.addEventListener("keydown",e=>{if(e.key==="Enter"){sug.style.display="none";show(q.value.trim().toLowerCase())}});
+document.addEventListener("click",e=>{if(!e.target.closest(".search"))sug.style.display="none"});
+window.addEventListener("hashchange",()=>{const w=decodeURIComponent(location.hash.slice(1));if(w==="tab-text"){if(vw!=="text")setView("text")}else if(w&&(w!==cur||vw!=="word")){vw="word";setView("word");show(w)}});
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function setupFill(o){SRV=o;$("tbackend").textContent="Sentences, base forms and parts of speech come from spaCy ("+o.text_backend.model+"); in referent mode only nouns count.";const L=[["Dictionary files","version "+o.version+" — "+o.data_dir,true]];
+  $("settier").innerHTML=L.map(x=>'<div><span class="st'+(x[2]?" ok":"")+'">'+(x[2]?"ready":"not available")+"</span> <b>"+esc(x[0])+"</b> <span class=\"small\">"+esc(x[1])+"</span></div>").join("");
+  $("setwhy").textContent=o.why_top_only}
+let HUMERR={};function loadHuman(){return fetch("human.json").then(r=>r.json()).then(o=>{HUMERR=o.errors||{};if(PLAN.length&&Object.keys(HUMERR).length&&!$("setup").hidden&&!POLL)planFill({plan:PLAN,job:JOBLAST||{running:false}});HUM={dist:{},top:{}};for(const k in o.dist){const x=o.dist[k];HUM.dist[k]={label:x.label,asked:x.asked,mode:x.mode,n:x.n,q:dec(x.q),idx:new Map(x.words.map((w,i)=>[w,i]))}}for(const k in o.top){const x=o.top[k];HUM.top[k]={label:x.label,mode:x.mode,top:x.top,idx:new Map(x.words.map((w,i)=>[w,i]))}}if(cur)show(cur)}).catch(()=>{})}
+const MB=n=>n>=1e6?Math.round(n/1e6).toLocaleString()+" MB":Math.round(n/1e3)+" kB",DUR=s=>s<60?"under a minute":"about "+Math.round(s/60)+" min";let PLAN=[],POLL=null;
+function planFill(o){PLAN=o.plan;const can=PLAN.filter(r=>r.auto&&r.state!=="present");
+  const row=r=>{const ok=r.state==="present",diff=r.state==="different",hand=!r.auto&&!ok,data=r.section!=="module",small=t=>'<div class="small" style="max-width:none">'+t+"</div>",red=t=>'<div class="setwarn" style="font-size:.85rem">'+t+"</div>";
+    const st=ok?'<span class="st ok">'+(r.bundled?"included":"ready")+"</span>":r.auto?'<label class="setget"><input type="checkbox" class="setck" value="'+esc(r.key)+'" checked> '+(diff?"replace":"get")+"</label>":'<span class="st hand">'+(diff?"Different file<br>not used":"Download needed<br>by hand")+"</span>";
+    const src=r.link?'<a href="'+esc(r.link)+'" target="_blank" rel="noopener">source</a>'+(r.terms?" · "+esc(r.terms):""):"";
+    const note=(diff?red("A file with this name is in the folder, but it is not the file the dictionary was "+(r.section==="norms"?"built":"scored")+" with (its content differs), so it is not used."+(r.auto?" Ticked: the expected file is fetched and yours is kept beside it with “.different” added to its name.":" Put the file from the download page in the folder instead.")):"")+(HUMERR[r.key]&&PLAN.every(x=>x.section!=="module"||x.state==="present")?red("Could not be read: "+esc(HUMERR[r.key])):"");   // before the module's own pieces are installed, a reading error only says so
+    const what="<b>"+esc(r.label)+"</b>"+small(esc(r.why)+(r.detail&&!ok?" — "+esc(r.detail):""))+note+(hand?small(esc(r.terms)+" "+esc(r.how))+'<div class="setsteps"><a class="setlink" href="'+esc(r.link)+'" target="_blank" rel="noopener">1 · Open the download page ↗</a><button class="setlink" data-open="'+esc(r.key)+'" title="'+esc(r.into)+'">2 · Open the folder, put the file in</button></div>':src?small(src):"");
+    return "<tr"+(hand?' class="handrow"':"")+"><td>"+st+"</td><td>"+what+"</td><td>"+(ok||!r.auto?"":r.bytes?MB(r.bytes):"not reported")+"</td></tr>"};
+  for(const sec of ["module","human","norms"])$("plan_"+sec).innerHTML="<tr><th></th><th>What</th><th>Size</th></tr>"+PLAN.filter(r=>r.section===sec).map(row).join("");
+  const handN=PLAN.filter(r=>!r.auto&&r.state!=="present").length;$("sethand").hidden=!handN;$("sethand").textContent=handN+" data set"+(handN>1?"s":"")+" below cannot be fetched by the download button: "+(handN>1?"their publishers ask":"its publisher asks")+" for an account, a request or an agreement. For each, open its download page, then put the file you get into its folder. The file name does not matter, and a zip file can go in as it is. The row turns to “ready” by itself within a few seconds.";
+  document.querySelectorAll("[data-open]").forEach(b=>b.onclick=async()=>{const t=b.textContent;try{const r=await fetch("api/open",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:b.dataset.open})});if(!r.ok)throw 0}catch(e){b.textContent="Could not open the folder";setTimeout(()=>b.textContent=t,1800)}});
+  const tot=()=>{const k=new Set([...document.querySelectorAll(".setck:checked")].map(x=>x.value)),b=PLAN.filter(r=>k.has(r.key)).reduce((a,r)=>a+(r.bytes||0),0),hand=PLAN.filter(r=>!r.auto&&r.state!=="present").length;
+    const secs=[["module","module"],["human","human data"],["norms","word norms"]],per=f=>secs.map(([sec,name])=>{const t=f(sec);return t?name+" "+t:""}).filter(Boolean).join(" · ");
+    const left=PLAN.filter(r=>r.state!=="present"&&!k.has(r.key)),dl=can.length&&k.size;
+    const sel=k.size?"Selected to download: "+per(sec=>{const a=can.filter(r=>r.section===sec);return a.length?a.filter(r=>k.has(r.key)).length+" of "+a.length:""})+" · "+MB(b)+".":"";
+    const rest=left.some(r=>r.auto)?(k.size?" Left out: ":"Not installed: ")+per(sec=>{const n=left.filter(r=>r.section===sec&&r.auto).length;return n?String(n):""})+".":"";
+    const byhand=left.filter(r=>!r.auto).length,warn=byhand?'<div class="setwarn">'+(dl?"Not included in this download: ":"Still missing: ")+byhand+" human data set"+(byhand>1?"s":"")+" that you have to download by hand (the red rows under 2 · Human data).</div>":"";
+    $("settot").innerHTML=PLAN.every(r=>r.state==="present")?"Everything is installed.":esc(sel+rest)+warn;
+    $("setinst").hidden=!dl;$("setinst").disabled=!!POLL;$("setinst").textContent="Download and install "+(k.size===can.length?k.size+" item"+(k.size>1?"s":""):k.size+" of "+can.length+" items");$("setgo").hidden=!!dl;$("setgo").textContent=left.length?"Continue without "+left.length+" item"+(left.length>1?"s":""):"Continue"};
+  document.querySelectorAll(".setck").forEach(x=>x.onchange=tot);tot();if(o.job.running)pollStart();return can.length}
+let JOBLAST=null;function jobShow(j){JOBLAST=j;$("setprog").hidden=!(j.running||j.finished);if(j.running){$("setbar").style.width=(j.frac*100).toFixed(1)+"%";
+    $("setptxt").textContent="Step "+(j.i+1)+" of "+j.n+" · "+j.label+" · "+(j.phase==="downloading"&&j.total?MB(j.done)+" of "+MB(j.total):j.phase==="installing"?"installing (no size is reported for this step)":j.phase)+(j.eta_s!=null?" · "+DUR(j.eta_s)+" left":"");$("seterr").textContent="";return}
+  if(!j.finished){$("seterr").textContent="";return}
+  const gone=new Set(PLAN.filter(r=>r.state==="present").map(r=>r.key)),e=Object.keys(j.errors).filter(k=>!gone.has(k));$("setbar").style.width="100%";   // a failed piece that has arrived since (put in by hand) is no longer an error
+  $("setptxt").textContent=e.length?"Finished; "+e.length+" step"+(e.length>1?"s":"")+" failed. Press the button to try "+(e.length>1?"those":"it")+" again.":"Finished. Everything selected is installed.";
+  $("seterr").textContent=e.map(k=>j.errors[k]).join(" · ")}
+function pollStart(){if(POLL)return;$("setinst").disabled=true;document.querySelectorAll(".setck").forEach(x=>x.disabled=true);POLL=setInterval(async()=>{try{const o=await (await fetch("api/setup")).json();jobShow(o.job);if(!o.job.running){clearInterval(POLL);POLL=null;planFill(o);jobShow(o.job);try{setupFill(await (await fetch("api/status")).json())}catch(e){}loadHuman()}}catch(e){}},600)}
+$("setinst").onclick=async()=>{const keys=[...document.querySelectorAll(".setck:checked")].map(x=>x.value);if(!keys.length||$("setinst").disabled)return;$("setinst").disabled=true;$("seterr").textContent="";try{await fetch("api/setup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({keys})});$("setprog").hidden=false;$("setbar").style.width="0";$("setptxt").textContent="Starting…";pollStart()}catch(e){$("seterr").textContent="Could not reach the local server.";$("setinst").disabled=false}};
+async function setupOpen(first){let miss=0;try{setupFill(await (await fetch("api/status")).json());miss=planFill(await (await fetch("api/setup")).json())}catch(e){$("tbackend").textContent=STATICNOTE;return}$("setupbtn").hidden=false;if(first&&(!miss||localStorage.getItem("wc_setup_seen")))return;$("setup").hidden=false}
+function setupClose(){$("setup").hidden=true;try{localStorage.setItem("wc_setup_seen","1")}catch(e){}}
+$("setupbtn").onclick=()=>setupOpen(false);$("setx").onclick=setupClose;$("setgo").onclick=setupClose;setInterval(async()=>{if($("setup").hidden||POLL||document.hidden||!PLAN.some(r=>r.state!=="present"))return;const keep=new Set([...document.querySelectorAll(".setck:not(:checked)")].map(x=>x.value));try{const o=await (await fetch("api/setup")).json();if(JSON.stringify(o.plan.map(r=>r.state))===JSON.stringify(PLAN.map(r=>r.state)))return;planFill(o);document.querySelectorAll(".setck").forEach(x=>{if(keep.has(x.value)){x.checked=false;x.onchange()}});if(JOBLAST)jobShow(JOBLAST);loadHuman()}catch(e){}},4000);
+let RECHK=0;window.addEventListener("focus",async()=>{if($("setup").hidden||POLL||Date.now()-RECHK<3000||!PLAN.some(r=>r.state!=="present"))return;RECHK=Date.now();await setupOpen(false);loadHuman()});
+$("setup").addEventListener("click",e=>{if(e.target===$("setup"))setupClose()});
+(async()=>{try{const r=await (await fetch("core.json")).json();C=r.colours;WORDS=r.words;WORDS.forEach((w,i)=>IDX.set(w,i));SPELL=(r.spelling||[]).map(([a,b])=>[new RegExp(a),b]);D={assoc:prep(r.assoc),ref:prep(r.ref)};r.ref.rows.forEach((i,j)=>REFROW.set(i,j));
+  for(const w of ["flamingo","ocean","envy","banana","funeral","justice","lavender","rust"]){if(!IDX.has(w))continue;const b=document.createElement("button");b.textContent=w;b.onclick=()=>show(w);$("chips").appendChild(b)}
+  const h=decodeURIComponent(location.hash.slice(1));if(h==="tab-text"){cur="flamingo";setView("text")}else show(IDX.has(h)?h:"flamingo");
+  loadHuman();setupOpen(true)}catch(e){$("msg").textContent="Could not load the dictionary: "+e.message}})();
+</script>
+</body>
+</html>

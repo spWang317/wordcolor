@@ -1,0 +1,134 @@
+# The Combined Word–Colour Dictionary (CWCD) — module `wordcolor`, basic tier, development version
+
+A word–colour dictionary of English: for each of 36,684 words, a distribution over the 11 basic colours in two modes —
+**association** (the colours a word brings to mind) and **referent** (the colours of the thing the word names; 5,235 words) —
+with two numbers that say how far to trust it: **S** (how distinct the colour association is) and **U** (how far the three
+method groups agree).
+
+```python
+import wordcolor as wc
+v = wc.lookup("jealousy")            # v.dist {colour: share}, v.top, v.S, v.U, v.S_pct, v.n_groups
+wc.lookup("banana", mode="ref")      # the referent value (v.basis: how the referent gate was decided)
+wc.lookup("jealousy", exclude="llm") # leave a group or a method out; the rest is recombined by the same rules
+wc.lookup("jealousy", sources=["img", "txt"], detail=True)   # the same thing said the other way; group and method values
+wc.lookup_many(["sky", "centre", "qqq"])                     # a table; British spellings are looked up as American
+p = wc.text_profile(open("poem.txt").read())                 # p.profile, p.words, p.tokens, p.segments, p.coverage
+wc.plot(v)
+wc.serve()                           # the Word | Text screen, on this computer only
+```
+Command line: `wordcolor` (the screen) · `wordcolor setup` · `wordcolor doctor` · `wordcolor human` · `wordcolor lookup jealousy --exclude llm` · `wordcolor text poem.txt`.
+
+## Two ways to use it
+1. **The public page** — nothing to install: open the link and look words up (all values, the three groups, the method
+   values, CoDa as human data) or paste a text. On that page a text is matched word by word as written.
+2. **On your own computer** — everything: text analysis with base forms and parts of speech, leaving methods out, tables
+   for many words, the other human data sets. Download the release bundle, unpack it and double-click
+   **Start Word Colour.command** (macOS, Linux) or **Start Word Colour.bat** (Windows). The first start prepares a private
+   Python environment inside the folder (a few minutes, needs the internet; if the computer has no Python 3.10–3.14, one
+   is fetched into the folder), then the screen opens in your browser and its Setup panel fetches the rest with one
+   button. Everything is kept inside the folder (about 1.8 GB once text analysis is installed); delete the folder to
+   remove it all. People who use Python can `pip install` the folder instead (below).
+
+   The first time you open the start file:
+   - **macOS** refuses a downloaded file it does not know. Right-click the file and choose *Open*, or allow it under
+     *System Settings → Privacy & Security → Open Anyway*.
+   - **Linux**: run `bash "Start Word Colour.command"` in a terminal opened in the folder.
+   - **Windows** may show "Windows protected your PC": choose *More info → Run anyway*. The Windows start file has not
+     yet been tried on a Windows computer.
+
+## What a value is
+| layer | what | in the output |
+|---|---|---|
+| method | one published method's 11 colours for the word, baseline removed, on a common scale | `detail=True` → `v.methods` |
+| group | mean of the group's methods that have a value (image · text · language model) | `v.groups` |
+| dictionary value | mean of the groups that have a value, normalised to sum 1 | `v.dist` |
+
+`S` = sum of the groups' standardised totals / √(groups with a value); 0 is the level of an ordinary word. `U` = mean over
+group pairs of 1 − Jensen–Shannon divergence; read it only where S is high. There is no weight to tune: `exclude=` /
+`sources=` choose what takes part, and everything that takes part weighs the same within its layer.
+
+A word can have **no value** in different ways, and they are kept apart: `not_in_dictionary`; `no_referent_value` (the
+word is not a noun naming a physical thing); `no_value` (none of the methods that take part has a value for it — this
+happens when methods are left out); `no_signal` (computed, no colour above the baseline); and, with `prefer="human"`,
+`no_human_data`. Nothing is put in the place of a missing value.
+
+## Text
+`text_profile` uses spaCy (`en_core_web_trf`) for sentences, lemmas and parts of speech. Stop words (NLTK list), numbers
+and punctuation are left out; a name is left out only if it is not a dictionary word. Each word's value *before* the final
+normalisation is added once per occurrence, so weakly coloured words add little. In referent mode only nouns with a
+referent value take part. The result reports the words outside the dictionary and the share covered.
+
+## Human data
+Published human data can be shown beside the values (`lookup(..., prefer="human")`, `join_human`, the Human data switch
+on the screen). Only CoDa (Apache-2.0) comes with the dictionary. Every other set stays with its publisher: `wordcolor human`
+(or the Setup panel of the screen) lists where to get each, under what terms, and the folder to put it in. The files are
+converted on your computer with the rules used when the dictionary was scored. NRC and SWOW give a word's top colour only
+and are never averaged with the distribution sets.
+
+## Install (development)
+```
+pip install -e ".[all]"        # or only the parts you need: [text], [human], [plot]
+wordcolor setup                # fetches the rest in one step, with progress and the time left; `--list` only shows it
+wordcolor doctor
+```
+`wordcolor setup` (and the “Download and install” button in the screen's Setup panel) fetches the Python packages that are
+missing, the spaCy model, Open English WordNet, the two human data sets with a direct download (gpt-cca, Keha et al.) and
+the three word norms, and puts each where the module looks for it. The four data sets that need an account, a request
+or an agreement stay manual (`wordcolor human`).
+
+A data file is used only if it is the file the dictionary was built or scored with (its sha256; for the Sutton &
+Altarriba article, whose PDF differs between downloads, the table read from it). A file with other content under the
+expected name is reported as *different* and is not used. If your computer's name server cannot find a download host,
+the address is asked of a public resolver (Cloudflare, then Google; only the host name is sent, and never when a proxy
+is set); the connection is still checked against the host's certificate.
+
+### Where the files go
+`wordcolor setup --list` and `wordcolor human` print the folders; in the Setup panel the folder of a data set you fetch
+yourself opens with its button.
+
+| what | folder | change it with |
+|---|---|---|
+| dictionary files | `./data` beside the package, else `~/.wordcolor/data` | `WORDCOLOR_DATA` |
+| human data | `<data folder>/human/<data set>/` (CoDa always in the dictionary folder) | `WORDCOLOR_HUMAN` |
+| word norms | `<data folder>/norms/` | `WORDCOLOR_NORMS` |
+| spaCy model, Python packages | the Python environment the module runs in | — |
+| Open English WordNet | `~/.wn_data`; the start files keep it inside the folder | `WORDCOLOR_WN` |
+
+A file you download yourself can keep the name it came with, and a zip or tar archive can go in as it is: the module
+finds the expected file by its content, gives it the expected name (or takes it out of the archive) and leaves the archive
+untouched. A file whose content is not the expected one is left alone.
+
+The dictionary files are read from `WORDCOLOR_DATA`, else `./data` beside the package, else `~/.wordcolor/data`; every file is
+checked against `MANIFEST.sha256`.
+
+## Public page (no installation)
+`python build_site.py` writes `site/`: the same screen as plain files for any static host. It holds the dictionary values and,
+of the human data, CoDa only. On that page the Text tab matches words as written; base forms and parts of speech need the
+installed module. The page makes no request to any other site.
+
+## Licence and attribution
+- **Values:** CC BY-NC 4.0 (non-commercial) — `LICENSE-DATA`. They are non-commercial because some materials they were
+  computed with are: the Stable Diffusion 3 Medium model and the captured image search pages were used for
+  non-commercial research, and the concreteness norms and SUBTLEX-US carry non-commercial terms.
+- **Sources:** `ATTRIBUTION.md` lists every material and its terms (Google Books Ngram, ConceptNet — CC BY-SA 4.0 for the
+  Havasi et al. columns —, Quasimodo, ViComTe / Visual Genome, Open English WordNet, Llama and the others).
+  `MATERIALS.md` says where to obtain the materials that are not redistributed, for rerunning the pipeline.
+- **Human data:** only CoDa (Apache-2.0) comes with the dictionary, unchanged, with its licence and notice. The other
+  sets stay with their publishers and under their terms.
+- **Code:** PolyForm Noncommercial License 1.0.0 (`LICENSE`): free to use, change and share for non-commercial purposes
+  (research, teaching, personal use, non-commercial organisations). The code is non-commercial for the same reason as
+  the values. Third-party code and models that the pipeline uses keep their own licences.
+- **Typefaces of the screen:** Fraunces and IBM Plex, SIL Open Font License (`wordcolor/web/fonts/`).
+
+## For the maintainer
+- `build_data.py` writes `data/` from the merged values (`work/merged_main`, `work/studies`); it imports the merging code
+  and changes nothing. `data/` is not in the code repository. The bundle for the archive is written by `build_release.py`, which copies a
+  fixed list of files (the values, `MANIFEST.sha256`, CoDa with its licence and notice, `LICENSE-DATA`,
+  `ATTRIBUTION.md`); the data folder itself is never packed, because a working installation also keeps fetched human
+  data, norms and tables converted from them there.
+- `tests/` (`pytest`; they read the dictionary files from `./data`, and the comparisons with the pipeline's own outputs
+  run where those are — set `WORDCOLOR_PROJECT`): lookup = released table; `exclude=` = the merging code run on the reduced set of methods (9 cases);
+  S and U recomputed from the method values = stored; text profile = hand computation; human converters = the scoring
+  inputs (only where the official files are held; values are compared, never printed); the local server.
+- Not in this release: the extra tier (words outside the dictionary, sense selection).
+- The values are CC BY-NC 4.0; the human data sets keep their own terms.

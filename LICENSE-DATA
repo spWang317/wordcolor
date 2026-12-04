@@ -1,0 +1,20 @@
+The Combined Word–Colour Dictionary (CWCD) — licence of the values
+
+The dictionary values (the files values_*.parquet, methods_*.parquet, meta.json, lut_merged.npz, colour_names.csv
+and the tables derived from them, including the value files of the public page — not its human.json, which holds
+CoDa under Apache-2.0) are licensed under the
+
+    Creative Commons Attribution-NonCommercial 4.0 International licence (CC BY-NC 4.0)
+    https://creativecommons.org/licenses/by-nc/4.0/legalcode
+
+You may share and adapt them for non-commercial purposes, provided you give appropriate credit (cite the paper that
+describes the dictionary, named on the archive page and in the module's README), link to the licence and indicate changes.
+
+Why non-commercial: some of the materials the values were computed with are themselves limited to non-commercial or
+research use — the Stable Diffusion 3 Medium model used by one image method, the concreteness norms and SUBTLEX-US used
+to select the words, and the terms of the image search pages that were captured. ATTRIBUTION.md lists every source
+and its terms.
+
+This licence covers the values only. The code has its own licence (see the repository). The human data that the
+module can show beside the values remain under their publishers' terms; of these only CoDa (Apache-2.0) is
+distributed with the dictionary (human/coda/, with its LICENSE and NOTICE).

@@ -1,0 +1,15 @@
+# environments made by the start files and by developers
+.venv/
+.wordcolor-env/
+.wordcolor-tools/
+# the dictionary files come from the archive, human data and norms from their publishers
+data/
+# built by build_site.py
+site/
+release/
+.wordcolor-wn/
+build/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+.DS_Store

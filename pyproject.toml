@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wordcolor"
+version = "0.1.0.dev0"
+description = "The Combined Word–Colour Dictionary (CWCD): colour distributions for 36,684 English words combined from 21 published methods; lookup, recombination, text profiles and a local Word | Text screen"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "PolyForm Noncommercial License 1.0.0 (code); the dictionary values are CC BY-NC 4.0" }
+authors = [{ name = "Sungpil Wang" }]
+dependencies = ["numpy>=1.24", "pandas>=2.0", "pyarrow>=14"]
+
+[project.optional-dependencies]
+text = ["spacy>=3.8,<3.9", "spacy-curated-transformers"]
+human = ["wn>=0.9", "scipy>=1.10", "openpyxl>=3.1", "pymupdf>=1.23"]
+plot = ["matplotlib>=3.7"]
+all = ["wordcolor[text,human,plot]"]
+test = ["pytest"]
+
+[project.scripts]
+wordcolor = "wordcolor.__main__:main"
+
+[tool.setuptools]
+packages = ["wordcolor", "wordcolor.web"]
+
+[tool.setuptools.package-data]
+"wordcolor.web" = ["*.html", "fonts/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
