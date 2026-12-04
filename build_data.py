@@ -81,5 +81,6 @@ for f in ["default_train.jsonl", "default_validation.jsonl", "default_test.jsonl
 meta["built"] = pd.Timestamp.now().strftime("%Y-%m-%d"); meta["data_version"] = "0.1.0.dev"
 (OUT / "meta.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False))
 names = ["values_assoc.parquet", "values_ref.parquet", "methods_assoc.parquet", "methods_ref.parquet", "meta.json", "lut_merged.npz", "colour_names.csv"]
+names += [n for n in ["senses_assoc.parquet"] if (OUT / n).exists()]      # written by build_senses.py (run it again after this script: it uses B · m0 of meta.json)
 (OUT / "MANIFEST.sha256").write_text("".join(f"{sha(OUT / n)}  {n}\n" for n in names))
 for n in names: print(f"{(OUT / n).stat().st_size / 1e6:6.1f} MB  {n}")

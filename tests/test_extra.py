@@ -79,8 +79,8 @@ def test_image_step_reads_the_tables_the_pipeline_writes(tmp_path, monkeypatch):
                 pd.DataFrame([["new_word"] + row], columns=["word"] + C).to_parquet(out / f"img__{s}.parquet")
     monkeypatch.setattr(X, "_step", fake_step); monkeypatch.setattr(X, "work_dir", lambda: tmp_path / "computed")
     monkeypatch.setattr(X, "pipeline_dir", lambda: tmp_path)
-    r = X._run_image(["new word"], ["screenshot", "ozbal", "lin2013", "compsyn"])
-    assert calls == ["capture.py", "extract.py", "lin2013.py hist", "lin2013.py p", "compsyn_method.py", "to_q.py"]
+    r = X._run_image(["new word"], ["screenshot", "ozbal", "lin2013", "compsyn", "lindner"])
+    assert [c.split("/")[-1] for c in calls] == ["capture.py", "extract.py", "lin2013.py hist", "lin2013.py p", "compsyn_method.py", "_pipeline_lindner.py", "to_q.py"]
     assert r["screenshot"]["q"]["new word"][0] == 1 and r["lin2013"]["q"]["new word"] is None and "error" in r["compsyn"]
 
 def test_language_model_tables_reproduce_the_dictionary(monkeypatch):
@@ -117,3 +117,43 @@ def test_text_profile_counts_words_computed_here(tmp_path, monkeypatch):
     p = wc.text_profile("The zzyzzx is here.", computed_words="stored")
     assert p.top == "pink" and "zzyzzx" not in p.out_of_dictionary and p.tokens.computed_here.sum() == 1
     with pytest.raises(ValueError): wc.text_profile("The zzyzzx is here.", computed_words="stored", exclude=["img"])
+
+def test_stored_sense_values_are_those_of_the_validation_run():
+    """a sense value kept with the dictionary = the value the sense-selection check used (score_input/senses.parquet)"""
+    f = Path(X.pipeline_dir()) / "score_input" / "senses.parquet"
+    if not f.is_file() or X._stored_senses() is None: pytest.skip("the validation table or the sense file is not here")
+    S = pd.read_parquet(f); S = S[S.kind == "sense"].sample(40, random_state=3)
+    for r in S.itertuples():
+        v = X.sense_value(r.word, r.sense); assert v["where"] == "dictionary" and v["n_groups"] == 2
+        assert np.allclose([v["dist"][c] for c in C], [getattr(r, f"m_{c}") for c in C], atol=1e-12)
+
+def test_senses_and_a_sense_without_a_hypernym(monkeypatch):
+    cs = X.senses("bank"); assert cs[0]["number"] == 1 and cs[0]["query"] == "bank slope" and all(c["synset"].startswith("oewn-") for c in cs)
+    assert X.sense_value("bank", 1) is None                                                  # nothing stored, nothing computed
+    with pytest.raises(ValueError): X.sense_value("bank", 999)
+    monkeypatch.setattr(X, "senses", lambda w: [dict(number=1, synset="oewn-0-n", pos="n", definition="d", query="bank")])
+    monkeypatch.setattr(X, "_run_image", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no capture for a query that is the word")))
+    v = X.compute_sense("bank", 1); w = wc.lookup("bank", sources=[m for m, g in wc.core.methods("assoc").items() if g == "img"])
+    assert v["where"] == "computed_here" and np.allclose([v["dist"][c] for c in C], [w.dist[c] for c in C])
+    assert X.sense_value("bank", 1)["computed_on"]
+
+def test_lindner_reference_gives_the_pipelines_z(tmp_path):
+    """the z of a capture from the reference file = the z from the tile data the file was made of (a small made-up set)"""
+    import sys
+    sys.path.insert(0, str(Path(X.__file__).parent)); import _pipeline_lindner as PL
+    rng = np.random.default_rng(1); NB = 4096
+    def tiles(n):
+        t = np.repeat(np.arange(n), 6); b = rng.integers(0, 40, len(t)); v = rng.integers(1, 9, len(t)).astype(np.float32) / 8
+        return dict(tile_n=np.r_[np.ones(n - 1), 0].astype(int), hsv_t=t, hsv_b=b, hsv_v=v)
+    main = [tiles(5) for _ in range(6)]; q = tiles(4); f = tmp_path / "q.npz"; np.savez(f, **q)
+    ok = [m["tile_n"][m["hsv_t"]] > 0 for m in main]; B = np.concatenate([m["hsv_b"][o] for m, o in zip(main, ok)]); V = np.concatenate([m["hsv_v"][o] for m, o in zip(main, ok)])
+    o = np.lexsort((V, B)); np.save(tmp_path / "lindner_ref_values.npy", V[o]); np.save(tmp_path / "lindner_ref_cuts.npy", np.concatenate([[0], np.cumsum(np.bincount(B, minlength=NB))]))
+    Nc = sum(int((m["tile_n"] > 0).sum()) for m in main); (tmp_path / "lindner_ref.json").write_text('{"tiles": %d}' % Nc)
+    Z, Nq = PL.query_z(tmp_path, [f]); nq = 3; N = Nc + nq; okq = q["tile_n"][q["hsv_t"]] > 0
+    for b in (0, 7, 39, 100):                                                  # rank sum of the capture's tiles among all tiles, ties averaged
+        from scipy.stats import rankdata
+        pool = np.zeros(Nc + nq); pool[:len(V[B == b])] = V[B == b]; x = q["hsv_v"][okq & (q["hsv_b"] == b)]; t = q["hsv_t"][okq & (q["hsv_b"] == b)]
+        mine = np.zeros(nq); np.add.at(mine, t, x); pool[Nc:] = mine
+        if len(x) != len(set(t)): continue                                     # a tile with two entries in a bin does not occur in real data
+        T = rankdata(pool)[Nc:].sum(); z = (T - nq * (N + 1) / 2) / np.sqrt(nq * Nc * (N + 1) / 12)
+        assert abs(Z[0, b] - z) < 1e-5

@@ -132,6 +132,13 @@ class _H(BaseHTTPRequestHandler):
             if p == "/api/extra":
                 from . import extra as X
                 return self._send(_dumps({"capabilities": X.capabilities()}).encode())
+            if p == "/api/senses":
+                from . import extra as X; from urllib.parse import parse_qs, urlsplit
+                word = (parse_qs(urlsplit(self.path).query).get("word") or [""])[0][:80]; out = []
+                for c in (X.senses(word) if word else []):
+                    v = X.sense_value(word, c["number"])
+                    out.append(dict(c, value=None if v is None else {k: v.get(k) for k in ("status", "dist", "top", "S", "S_pct", "U", "n_groups", "groups", "message", "where", "computed_on")}))
+                return self._send(_dumps({"senses": out, "job": X.JOB.snapshot()}).encode())
             if p == "/api/compute":
                 from . import extra as X; from urllib.parse import parse_qs, urlsplit
                 q = parse_qs(urlsplit(self.path).query); word = (q.get("word") or [""])[0]; mode = (q.get("mode") or ["assoc"])[0]
@@ -148,7 +155,9 @@ class _H(BaseHTTPRequestHandler):
             ws = req.get("words") if isinstance(req.get("words"), list) else [req.get("word", "")]
             ws = [w for w in (" ".join(str(x).split())[:80] for x in ws[:2000]) if w]; mode = req.get("mode", "assoc")
             if not ws or mode not in ("assoc", "ref"): return self._send(b'{"error":"word and mode"}', code=400)
-            return self._send(_dumps({"started": X.JOB.start(ws, mode)}).encode())
+            sense = req.get("sense") if isinstance(req.get("sense"), int) else None
+            if sense is not None and mode != "assoc": return self._send(b'{"error":"senses are computed in association mode"}', code=400)
+            return self._send(_dumps({"started": X.JOB.start(ws[:1] if sense is not None else ws, mode, sense)}).encode())
         if self.path == "/api/computed":
             from . import extra as X
             ws = req.get("words") if isinstance(req.get("words"), list) else []; mode = req.get("mode", "assoc")

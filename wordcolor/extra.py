@@ -19,7 +19,7 @@ from .core import COLOURS, GROUPS, Value, _group_baseline, _jsd, _pct, methods, 
 
 NGRAM_STUDIES = {"assoc": ["setlur", "ozbal_mi", "mohammad"], "ref": ["grefenstette"]}
 LLM_STUDIES = ["zhang", "mukherjee"]; LLM_FAMILIES = ["qwen", "olmo", "llama"]   # association mode; a study = the mean of the three families
-PAGE_STUDIES = ["screenshot", "ozbal", "rathore", "lin2013", "compsyn"]    # association mode, from one captured result page
+PAGE_STUDIES = ["screenshot", "ozbal", "rathore", "lin2013", "compsyn", "lindner"]    # association mode, from one captured result page
 CHROME = ["/Applications/Google Chrome.app", "/usr/bin/google-chrome", "/usr/bin/chromium", "C:/Program Files/Google/Chrome/Application/chrome.exe"]
 class ExtraMissing(RuntimeError): pass
 
@@ -34,6 +34,12 @@ def ngram_tables():
     """The word × colour count tables of the text group: WORDCOLOR_NGRAM, else <data folder>/full/ngram_tables."""
     d = Path(os.environ["WORDCOLOR_NGRAM"]).expanduser() if os.environ.get("WORDCOLOR_NGRAM") else D.data_dir() / "full" / "ngram_tables"
     return d if (d / "tables_meta.json").is_file() else None
+
+def lindner_ref():
+    """The folder of the Lindner reference (every dictionary tile's colour-bin shares, about 3 GB; build_lindner_ref.py,
+    or the archive): WORDCOLOR_LINDNER_REF, else <data>/full/lindner_ref. None when it is not there."""
+    d = Path(os.environ.get("WORDCOLOR_LINDNER_REF") or D.data_dir() / "full" / "lindner_ref")
+    return d if all((d / n).is_file() for n in ("lindner_ref_values.npy", "lindner_ref_cuts.npy", "lindner_ref.json")) else None
 
 def pipeline_python():
     """The Python that runs the pipeline's image steps (it needs selenium, Pillow, scikit-image, matplotlib, scipy):
@@ -97,6 +103,8 @@ def _image_state():
         lack = [q for q in paths if not (pipe / q).exists()]
         if lack: notes.append(f"{m}: needs " + ", ".join(lack))
         else: ok.append(m)
+    if lindner_ref(): ok.append("lindner")
+    else: notes.append("lindner: needs the reference of all dictionary tiles (about 3 GB, from the archive)")
     return ([m for m in PAGE_STUDIES if m in ok] if not miss else []), miss, notes
 
 def capabilities():
@@ -132,6 +140,10 @@ def _run_image(words, studies, progress=None):
         _step(["lin2013.py", "p", "--pre", W / "pre_lin", "--model", pipe / "ext/c3/c3_data.json", "--out", W / "lin.parquet"], img, "the Lin et al. step"); args += ["--lin", W / "lin.parquet"]
     if "compsyn" in studies:
         _step(["compsyn_method.py", "--roots", W / "shots", "--out", W / "pre_compsyn", "--workers", 2], img, "the comp-syn step"); args += ["--compsyn", W / "pre_compsyn"]
+    if "lindner" in studies:
+        say("ranking the page's colours against the dictionary's (Lindner)")
+        _step([Path(__file__).with_name("_pipeline_lindner.py"), pipe, lindner_ref(), W / "pre", W / "lindner", *[w.replace(" ", "_") for w in words]], img, "the Lindner step")
+        args += ["--lindner", W / "lindner"]
     say("turning colours into the 11 colour terms"); _step(args, img, "the table step"); out = {}
     for s in studies:
         f = W / "studies" / "assoc" / f"img__{s}.parquet"
@@ -204,17 +216,96 @@ def compute_many(words, mode="assoc", progress=None):
         except Exception as e: notes.append(f"llm group not run ({e})")
     else: notes.append(f"llm group not run ({'; '.join(r['missing'])})")
     if not study_r: raise ExtraMissing("No method could be run: " + "; ".join(notes))
-    keep = frozenset(study_r); allm = methods(mode); ran = sorted({allm[m] for m in keep}); out = {}
+    out = {}
     for w in ws:
-        sr = {s: study_r[s][w] for s in study_r}; c = combine(mode, sr)
-        v = Value(word=w, mode=mode, status=c["status"], query=w, S=c["S"], U=c["U"], n_groups=c["n_groups"], groups=c["groups"],
-                  methods_used=c["methods_used"], source="computed_here", dist=c["dist"],
-                  S_pct=_pct(mode, keep, "S", c["S"]), U_pct=_pct(mode, keep, "U", c["U"]),
-                  methods={m: (None if r is None else dict(zip(COLOURS, map(float, r)))) for m, r in sr.items()},
-                  message=f"Computed on this computer from {len(ran)} of the 3 groups ({', '.join(ran)}; methods: {', '.join(sorted(keep))}). " + " ".join(n + "." for n in notes))
-        if v.dist: v.top = max(v.dist, key=v.dist.get)
-        _keep(v, c["raw"]); out[w] = v
+        v, raw = _value(w, mode, {s: study_r[s][w] for s in study_r}, "Computed on this computer", notes); _keep(v, raw); out[w] = v
     return out
+
+def _value(w, mode, sr, how, notes=(), source="computed_here"):
+    """(Value, value before normalisation) of `w` from {method: r~ | None}: the methods given are the ones that were run"""
+    c = combine(mode, sr); keep = frozenset(sr); allm = methods(mode); ran = sorted({allm[m] for m in keep})
+    v = Value(word=w, mode=mode, status=c["status"], query=w, S=c["S"], U=c["U"], n_groups=c["n_groups"], groups=c["groups"],
+              methods_used=c["methods_used"], source=source, dist=c["dist"],
+              S_pct=_pct(mode, keep, "S", c["S"]), U_pct=_pct(mode, keep, "U", c["U"]),
+              methods={m: (None if r is None else dict(zip(COLOURS, map(float, r)))) for m, r in sr.items()},
+              message=f"{how} from {len(ran)} of the 3 groups ({', '.join(ran)}; methods: {', '.join(sorted(keep))}). " + " ".join(n + "." for n in notes))
+    if v.dist: v.top = max(v.dist, key=v.dist.get)
+    return v, c["raw"]
+
+# ---------- word senses (association mode) ----------
+def senses(word):
+    """The senses a word can be computed for: its common (non-instance) Open English WordNet 2024 synsets, all parts of
+    speech, in WordNet's order, numbered from 1 — the candidates of the pipeline's sense selection. Each has the image
+    query of the sense (the word plus its direct hypernym when WordNet has one).
+    → [{"number", "synset", "pos", "definition", "query"}]"""
+    w = resolve(word)[0] or _norm(word)
+    def work():
+        wn = D.wordnet(); import wn.morphy
+        if not _EN: _EN.append(wn.Wordnet("oewn:2024", lemmatizer=wn.morphy.Morphy()))
+        out = []
+        for s in _EN[0].synsets(w):
+            if s.relations("instance_hypernym"): continue
+            hyp = s.hypernyms(); out.append(dict(number=len(out) + 1, synset=s.id, pos=s.pos, definition=s.definition(), query=f"{w} {hyp[0].lemmas()[0]}" if hyp else w))
+        return out
+    return D.in_wordnet_thread(work)
+_EN = []; _SENSES = []
+
+def _stored_senses():
+    if not _SENSES:
+        import pandas as pd
+        f = D.data_dir() / "senses_assoc.parquet"; _SENSES.append(pd.read_parquet(f).set_index("id") if f.is_file() else None)
+    return _SENSES[0]
+
+def _pick(word, sense):
+    w = resolve(word)[0] or _norm(word); cs = senses(w)
+    c = [x for x in cs if x["number"] == sense or x["synset"] == sense]
+    if not c: raise ValueError(f"'{w}' has {len(cs)} WordNet senses; sense= is a number from 1 or a synset id (wordcolor.extra.senses('{w}'))")
+    return w, c[0]
+
+def sense_value(word, sense):
+    """The value of one sense of a word (association mode), without computing anything: the value computed on this
+    computer if there is one, else the value computed with the dictionary (the words of the sense-selection check:
+    every candidate sense with the language-model methods, the chosen senses also with the image methods), else None.
+    sense: the number from senses(word), or a synset id. → dict (a Value's fields, plus sense, definition, where)"""
+    w, c = _pick(word, sense); key = f"{w}|{c['synset']}"; v = computed(key)
+    if v: return dict(v, sense=c["number"], definition=c["definition"], where="computed_here")
+    T = _stored_senses()
+    if T is None or key not in T.index: return None
+    row = T.loc[key]; ms = [m for m, g in methods("assoc").items() if g == "llm" or (g == "img" and bool(row.img_run))]
+    sr = {m: (None if not np.isfinite(a := row[[f"r_{m}_{c}" for c in COLOURS]].to_numpy(float)).all() else a) for m in ms if f"r_{m}_black" in T.columns}
+    v, raw = _value(key, "assoc", sr, "Computed with the dictionary", source="dictionary_sense")
+    return dict(v.to_dict(), raw=raw, sense=c["number"], definition=c["definition"], where="dictionary")
+
+def compute_sense(word, sense, progress=None):
+    """The value of one sense of a word, computed on this computer (association mode; the word may be in the dictionary
+    or not). Image group: the sense's query goes through the same capture and image methods as a word; a query that is
+    a dictionary word takes that word's stored image values. Language-model values computed with the dictionary for
+    this sense are used as they are. → dict as sense_value."""
+    w, c = _pick(word, sense); key = f"{w}|{c['synset']}"; q = c["query"]; sr, notes = {}, []; say = progress or (lambda *_: None)
+    allm = methods("assoc"); T = _stored_senses()
+    if T is not None and key in T.index:
+        for m in LLM_STUDIES:
+            a = T.loc[key, [f"r_{m}_{x}" for x in COLOURS]].to_numpy(float); sr[m] = a if np.isfinite(a).all() else None
+    else: notes.append("llm group not run (sense values from the language models need a GPU; not connected yet)")
+    if resolve(q)[0] == q and q == w:                                       # no hypernym: the query is the dictionary word itself
+        R = D.method_values("assoc")
+        for m in (m for m, g in allm.items() if g == "img"):
+            a = R.loc[w, [f"r_{m}_{x}" for x in COLOURS]].to_numpy(float); sr[m] = a if np.isfinite(a).all() else None
+        notes.append(f"image group: the sense has no hypernym in WordNet, so its query is the word itself and the word's stored image values are used")
+    else:
+        r = next(x for x in capabilities() if x["group"] == "img" and x["mode"] == "assoc")
+        if not r["ready"]: notes.append(f"img group not run ({'; '.join(r['missing'])})")
+        else:
+            say(f"image search for “{q}”")
+            try:
+                for s, o in _run_image([q], r["methods"], progress).items():
+                    if "error" in o: notes.append(f"{s}: not run ({o['error']})"); continue
+                    sr[s] = residual("assoc", f"img__{s}", o["q"].get(q))
+                notes += r["notes"]; notes.append(f"image query: {q}")
+            except Exception as e: notes.append(f"img group not run ({e})")
+    if not sr: raise ExtraMissing("No method could be run for this sense: " + "; ".join(notes))
+    v, raw = _value(key, "assoc", sr, "Computed on this computer", notes); _keep(v, raw)
+    return dict(computed(key), sense=c["number"], definition=c["definition"], where="computed_here")
 
 def compute(word, mode="assoc", progress=None):
     """The value of one word that is not in the dictionary (see compute_many). A dictionary word is returned from the
@@ -223,7 +314,7 @@ def compute(word, mode="assoc", progress=None):
     w, _ = resolve(word)
     return lookup(w, mode) if w is not None else compute_many([word], mode, progress)[_norm(word)]
 
-def _file(word, mode): return work_dir() / "values" / mode / (_norm(word).replace("/", "_") + ".json")
+def _file(word, mode): return work_dir() / "values" / mode / (_norm(word).replace("/", "_").replace("|", "__") + ".json")
 def _keep(v, raw=None):
     """A computed value is kept on this computer, apart from the dictionary files, with the day it was computed."""
     f = _file(v.word, v.mode); f.parent.mkdir(parents=True, exist_ok=True)
@@ -246,14 +337,15 @@ class _Job:
     def __init__(self): self.lock = threading.Lock(); self.state = dict(running=False, word=None, n=0, mode=None, step="", error=None, done=False)
     def snapshot(self):
         with self.lock: return dict(self.state)
-    def start(self, words, mode):
-        """words: one word or a list; `word` in the state is the first of them, `n` their number"""
+    def start(self, words, mode, sense=None):
+        """words: one word or a list; `word` in the state is the first of them, `n` their number; sense: one word's sense"""
         words = [words] if isinstance(words, str) else list(words)
         with self.lock:
             if self.state["running"]: return False
-            self.state = dict(running=True, word=words[0], n=len(words), mode=mode, step="starting", error=None, done=False)
+            self.state = dict(running=True, word=words[0], n=len(words), sense=sense, mode=mode, step="starting", error=None, done=False)
         def work():
-            try: compute_many(words, mode, progress=lambda t: self.state.__setitem__("step", t)); err = None
+            say = lambda t: self.state.__setitem__("step", t)
+            try: (compute_sense(words[0], sense, say) if sense is not None else compute_many(words, mode, progress=say)); err = None
             except Exception as e: err = str(e)
             with self.lock: self.state.update(running=False, done=True, error=err, step="")
         threading.Thread(target=work, daemon=True).start(); return True
