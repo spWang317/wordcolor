@@ -44,7 +44,8 @@ Command line: `wordcolor` (the screen) · `wordcolor setup` · `wordcolor doctor
 | dictionary value | mean of the groups that have a value, normalised to sum 1 | `v.dist` |
 
 `S` = sum of the groups' standardised totals / √(groups with a value); 0 is the level of an ordinary word. `U` = mean over
-group pairs of 1 − Jensen–Shannon divergence; read it only where S is high. There is no weight to tune: `exclude=` /
+group pairs of 1 − Jensen–Shannon divergence; read it only where S is high — the screen marks U as "not interpreted" for
+words whose S is 0 or below. There is no weight to tune: `exclude=` /
 `sources=` choose what takes part, and everything that takes part weighs the same within its layer.
 
 A word can have **no value** in different ways, and they are kept apart: `not_in_dictionary`; `no_referent_value` (the

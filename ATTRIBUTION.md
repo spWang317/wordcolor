@@ -38,6 +38,10 @@ code that rebuilds it are.
 
 ## Other materials
 
+The Word2Color model deposited with the dictionary was trained for this work on embeddings of CLIP ViT-L/14; the code
+repository of CLIP is MIT-licensed and its model card states no licence for the weights.
+
+
 Code and models under MIT, BSD or Apache-2.0 licences (comp-syn, OpenCLIP, CLIP, Grounding DINO, SAM, Qwen2.5, OLMo-2,
 c3, the Parraga colour categorisation, the Hu et al. and Text2Colors code, GloVe, spaCy), Roget's Thesaurus of 1911
 (public domain in the USA, Project Gutenberg), the NodeBox colour word lists (GPL v2), the xkcd colour survey

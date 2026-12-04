@@ -75,9 +75,9 @@ The scripts themselves download only the Hugging Face models and the Google Book
 
 - **In this repository:** the code, the colour lookup table and its two alternative versions, the colour word list, the
   word list and the referent-gate word lists, the scoring reports behind the paper.
-- **In the archive deposit:** the dictionary values (CC BY-NC 4.0), the per-method values, each method's output before
-  the lookup table, the language models' raw answers, the word × colour count tables, and the models trained for this
-  study.
+- **In the archive deposit:** the dictionary values (CC BY-NC 4.0), the per-method values, the merged tables of every
+  variant, each method's output before the lookup table, the language models' raw answers, the word × colour count
+  tables, and the models trained for this study (Hu et al., Text2Colors, Word2Color).
 
 The values are non-commercial because some of the materials above are: Stable Diffusion 3 Medium, the concreteness
 norms and SUBTLEX-US, and the terms of the image search pages.
