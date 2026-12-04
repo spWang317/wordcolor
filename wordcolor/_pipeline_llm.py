@@ -19,6 +19,9 @@ the pipeline's to_q functions; `collect` prints JSON: {family: {study: {word: [1
     python _pipeline_llm.py prepare <pipeline work folder> <out folder> <word> [<word> ...]       (item lists only)
     python _pipeline_llm.py family  <pipeline work folder> <out folder> <family>                  (one family's answers)
     python _pipeline_llm.py collect <pipeline work folder> <out folder> <family,family,...> <word> [<word> ...]
+`run` handles one family at a time: it checks the free disk space and the GPU, downloads the model at its pinned version
+if it is not in the Hugging Face cache, asks, and then removes the model again — only a model it downloaded itself
+(WORDCOLOR_LLM_KEEP_MODELS=1 keeps them). What stops a family is written to <out>/<family>.log and reported by collect.
 A family whose answers are complete in the out folder is not asked again, and its model is not loaded. Answers already
 in the out folder are used only if they were asked with the same item lists (checked before the model is loaded).
 Environment: WORDCOLOR_LLM_ENGINE (default: the pipeline's default, vLLM), WORDCOLOR_LLM_K (default 300, the
@@ -129,14 +132,89 @@ def collect(work, out, fams, words):
         except BaseException as e: res[fam] = {"error": f"{type(e).__name__}: {e}"}
     (out / "result.json").write_text(json.dumps(res)); sys.stdout.write("\n@@RESULT@@" + json.dumps(res))
 
+# ---------- models: disk, GPU, download, removal ----------
+PATTERNS = ["*.json", "*.safetensors", "tokenizer*", "*.model", "*.tiktoken", "*.txt"]; SKIP = ["original/*"]; MARGIN_GB = 3
+def _cache():
+    from huggingface_hub import constants
+    return Path(constants.HF_HUB_CACHE)
+def model_dir(repo): return _cache() / ("models--" + repo.replace("/", "--"))
+def have_model(repo, rev):
+    s = model_dir(repo) / "snapshots" / rev; idx = s / "model.safetensors.index.json"
+    if not (s / "config.json").exists(): return False
+    need = set(json.loads(idx.read_text())["weight_map"].values()) if idx.exists() else {"model.safetensors"}
+    return all((s / f).exists() for f in need)
+def need_gb(repo, rev):
+    """size of the files that would be downloaded (the weights are nearly all of it)"""
+    from fnmatch import fnmatch
+    from huggingface_hub import HfApi
+    info = HfApi().model_info(repo, revision=rev, files_metadata=True)
+    return sum(x.size or 0 for x in info.siblings if any(fnmatch(x.rfilename, p) for p in PATTERNS) and not x.rfilename.startswith("original/")) / 2**30
+def gpu_used_mib():
+    """memory in use on the GPU the models will run on (None when nvidia-smi gives no reading)"""
+    dev = (os.environ.get("CUDA_VISIBLE_DEVICES") or "0").split(",")[0]
+    try: return int(subprocess.run(["nvidia-smi", "-i", dev, "--query-gpu=memory.used", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=30).stdout.split()[0])
+    except Exception: return None
+def fetch(repo, rev):
+    from huggingface_hub import snapshot_download
+    snapshot_download(repo, revision=rev, allow_patterns=PATTERNS, ignore_patterns=SKIP)
+def drop(repo):
+    """remove one model from the cache: first the files its snapshot links point to in the cache's shared blobs folder
+    (where newer versions of the downloader keep large files), then the model's own folder"""
+    d = model_dir(repo); store = (_cache() / "blobs").resolve(); n = 0
+    for l in ((d / "snapshots").rglob("*") if (d / "snapshots").is_dir() else []):
+        if l.is_symlink():
+            t = l.resolve()
+            if store in t.parents and t.is_file():
+                n += t.stat().st_size
+                for f in t.parent.glob(t.name + "*"): f.unlink()
+    n += sum(f.stat().st_size for f in d.rglob("*") if f.is_file() and not f.is_symlink()) if d.is_dir() else 0
+    shutil.rmtree(d, ignore_errors=True); return n / 2**30
+
+def _net(repo, e, what):
+    if "gated" in type(e).__name__.lower() or "401" in str(e) or "403" in str(e):
+        return f"{repo} needs a Hugging Face account that has accepted its licence: open https://huggingface.co/{repo}, accept, then log in on this computer (hf auth login)"
+    return f"{repo} could not be {what} ({type(e).__name__}: {str(e)[:200]})"
+
+def ready(C, repo, rev):
+    """None when the family can be asked now, else the reason in a sentence. Downloads the model when it is missing."""
+    import time
+    if not have_model(repo, rev):
+        try: need = need_gb(repo, rev)
+        except Exception as e: return _net(repo, e, "reached on Hugging Face")
+        _cache().mkdir(parents=True, exist_ok=True); free = shutil.disk_usage(_cache()).free / 2**30
+        if free < need + MARGIN_GB: return f"{repo} needs {need:.0f} GB and {free:.0f} GB are free under {_cache()} (models are downloaded one at a time and removed after use)"
+        print(f"downloading {repo}@{rev[:8]} ({need:.0f} GB, {free:.0f} GB free)", flush=True)
+        try: fetch(repo, rev)
+        except Exception as e: return _net(repo, e, "downloaded")
+        if not have_model(repo, rev): return f"{repo} was downloaded but its files are not complete under {model_dir(repo)}"
+    for _ in range(13):                                                              # a model that has just ended may need some seconds to give the card back
+        u = gpu_used_mib()
+        if u is None or u < 4000: return None
+        time.sleep(5)
+    return f"the GPU already has {u} MiB in use (another program, or a model process left by a run that was stopped: look for VLLM::EngineCore)"
+
 def _why(out, fam):
     f = out / f"{fam}.log"; lines = [l for l in f.read_text(errors="replace").splitlines() if l.strip()] if f.is_file() else []
     return f" — last line of {f.name}: {lines[-1][:300]}" if lines else ""
 
 def run(work, out, fams, words):
-    prepare(work, out, words)
+    prepare(work, out, words); llm, C = _pipeline(work); import mukherjee as M
+    k = int(os.environ.get("WORDCOLOR_LLM_K", 300)); mock = os.environ.get("WORDCOLOR_LLM_ENGINE") == "mock"
     for fam in fams:
-        with open(out / f"{fam}.log", "w") as log: subprocess.run([sys.executable, __file__, "family", str(work), str(out), fam], stdout=log, stderr=subprocess.STDOUT)
+        repo = C.FAMILIES[fam]["instruct"]; rev = json.loads(C.PINS.read_text())[repo]; log = out / f"{fam}.log"
+        if complete(C, M, out, fam, k): continue
+        had = mock or have_model(repo, rev); why = None if mock else ready(C, repo, rev)
+        if why: log.write_text(why + "\n")
+        else:
+            with open(log, "w") as f:
+                p = subprocess.Popen([sys.executable, __file__, "family", str(work), str(out), fam], stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+                try: p.wait()
+                except BaseException:                                                # interrupted: end Python and the model's own process together
+                    for sig in (signal.SIGTERM, signal.SIGKILL):
+                        try: os.killpg(p.pid, sig); p.wait(timeout=20); break
+                        except Exception: pass
+                    raise
+        if not had and not os.environ.get("WORDCOLOR_LLM_KEEP_MODELS") and (why is None): print(f"{repo}: {drop(repo):.0f} GB removed from the cache", flush=True)
     subprocess.run([sys.executable, __file__, "collect", str(work), str(out), ",".join(fams), *words], check=True)
 
 if __name__ == "__main__":

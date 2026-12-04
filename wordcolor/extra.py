@@ -59,14 +59,22 @@ def _llm_state():
     if not (pipe / "llm" / "pins.json").is_file(): miss.append("the pinned model versions (pipeline/work/llm/pins.json)")
     if not (pipe / "ext/gptcca/gpt-cca-main/data/UW71coordinates_long.csv").is_file(): miss.append("the UW-71 colour list of gpt-cca (pipeline/work/ext/gptcca/gpt-cca-main/data/UW71coordinates_long.csv)")
     if not miss:
-        r = subprocess.run([llm_python(), "-c", "import vllm, pandas, pyarrow, scipy"], capture_output=True, text=True)
+        r = subprocess.run([llm_python(), "-c", "import vllm, pandas, pyarrow, scipy, huggingface_hub as h, shutil, json; from huggingface_hub import constants as c; "
+                            "import os; os.makedirs(c.HF_HUB_CACHE, exist_ok=True); print(json.dumps(dict(token=bool(h.get_token()), free=shutil.disk_usage(c.HF_HUB_CACHE).free / 2**30, cache=c.HF_HUB_CACHE)))"],
+                           capture_output=True, text=True)
         if r.returncode: miss.append("vLLM in the Python that runs the models (WORDCOLOR_LLM_PYTHON)")
+        else:
+            st = json.loads(r.stdout.strip().splitlines()[-1])
+            if not st["token"]: miss.append("a Hugging Face login (hf auth login) with an account that has accepted the licence of meta-llama/Llama-3.1-8B-Instruct")
+            if st["free"] < 20: miss.append(f"about 20 GB of free disk space under {st['cache']} ({st['free']:.0f} GB free; models are downloaded one at a time, 16 GB each, and removed after use)")
     return miss
 
 def _run_llm(words, progress=None):
     """{study: {word: r~ (mean of the three families' r~) | None}}; every family has to finish."""
-    pipe = pipeline_dir(); W = work_dir() / "llm" / time.strftime("%Y%m%d_%H%M%S"); say = progress or (lambda *_: None)
-    say("asking the language models (three families, one after the other)")
+    import hashlib
+    pipe = pipeline_dir(); say = progress or (lambda *_: None)
+    W = work_dir() / "llm" / hashlib.sha1("\n".join(words).encode()).hexdigest()[:12]      # the same words → the same folder: a run that was stopped continues
+    say("asking the language models (three families, one after the other; a model not on this computer is downloaded first, about 16 GB each)")
     r = subprocess.run([llm_python(), str(Path(__file__).with_name("_pipeline_llm.py")), "run", str(pipe), str(W), ",".join(LLM_FAMILIES), *words],
                        capture_output=True, text=True)
     if "@@RESULT@@" not in r.stdout: raise RuntimeError("the language-model step did not finish: " + (r.stderr.strip().splitlines() or ["no output"])[-1])
@@ -213,7 +221,7 @@ def compute_many(words, mode="assoc", progress=None):
         notes += r["notes"]
     r = caps["llm"]
     if r["ready"]:
-        try: study_r.update(_run_llm(ws, progress))
+        try: study_r.update(_run_llm(ws, progress)); notes.append("Zhang's value for a word depends in part on the other words asked in the same prompt")
         except Exception as e: notes.append(f"llm group not run ({e})")
     else: notes.append(f"llm group not run ({'; '.join(r['missing'])})")
     if not study_r: raise ExtraMissing("No method could be run: " + "; ".join(notes))

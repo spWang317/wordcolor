@@ -164,3 +164,21 @@ def test_language_model_batched_way_writes_the_loops_files(tmp_path):
     r = subprocess.run([sys.executable, str(Path(__file__).with_name("llm_equivalence.py")), str(X.pipeline_dir()), str(tmp_path)], capture_output=True, text=True)
     if "No module named" in r.stderr: pytest.skip("the pipeline's packages are not in this Python")
     assert "EQUIVALENT" in r.stdout, r.stderr[-800:]
+
+def test_model_removal_and_reasons(tmp_path, monkeypatch):
+    """removing a model takes the large files its snapshot links to in the cache's shared folder, and nothing of another
+    model; what stops a family (no room, GPU in use, licence) is said in a sentence — no network, no model"""
+    import sys
+    sys.path.insert(0, str(Path(X.__file__).parent)); import _pipeline_llm as P
+    pytest.importorskip("huggingface_hub"); monkeypatch.setattr(P, "_cache", lambda: tmp_path)
+    for repo, blob in (("a/b", "41/aaa"), ("c/d", "7e/bbb")):
+        d = P.model_dir(repo) / "snapshots" / "rev"; d.mkdir(parents=True); f = tmp_path / "blobs" / blob; f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("weights"); (f.parent / (f.name + ".lock")).write_text(""); (d / "model.safetensors").symlink_to(f)
+        (P.model_dir(repo) / "blobs").mkdir(); (P.model_dir(repo) / "blobs" / "s").write_text("{}"); (d / "config.json").symlink_to(P.model_dir(repo) / "blobs" / "s")
+    assert P.have_model("a/b", "rev") and P.drop("a/b") > 0
+    assert not P.model_dir("a/b").exists() and not list((tmp_path / "blobs" / "41").iterdir()) and (tmp_path / "blobs" / "7e" / "bbb").exists() and P.have_model("c/d", "rev")
+    monkeypatch.setattr(P, "need_gb", lambda *a: 16.0); monkeypatch.setattr(P.shutil, "disk_usage", lambda p: type("U", (), {"free": 7 * 2**30})())
+    assert "needs 16 GB and 7 GB are free" in P.ready(None, "x/y", "rev")
+    monkeypatch.setattr(P, "need_gb", lambda *a: (_ for _ in ()).throw(type("GatedRepoError", (Exception,), {})("403"))); assert "accepted its licence" in P.ready(None, "x/y", "rev")
+    monkeypatch.setattr(P, "gpu_used_mib", lambda: 40000); monkeypatch.setattr("time.sleep", lambda s: None); assert "MiB in use" in P.ready(None, "c/d", "rev")
+    monkeypatch.setattr(P, "gpu_used_mib", lambda: 3); assert P.ready(None, "c/d", "rev") is None
