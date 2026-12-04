@@ -1,3 +1,5 @@
+import pytest
+from pathlib import Path
 """Words outside the dictionary: the pipeline's methods run for the word asked for, and the result is put on the
 dictionary's scale. The checks use dictionary words as if they were new: the answer must be the dictionary's."""
 import os
@@ -75,3 +77,24 @@ def test_image_step_reads_the_tables_the_pipeline_writes(tmp_path, monkeypatch):
     r = X._run_image(["new word"], ["screenshot", "ozbal", "lin2013", "compsyn"])
     assert calls == ["capture.py", "extract.py", "lin2013.py hist", "lin2013.py p", "compsyn_method.py", "to_q.py"]
     assert r["screenshot"]["q"]["new word"][0] == 1 and r["lin2013"]["q"]["new word"] is None and "error" in r["compsyn"]
+
+def test_language_model_tables_reproduce_the_dictionary(monkeypatch):
+    """the families' tables of a dictionary word, put through the new-word path, give the stored method values"""
+    R = D.method_values("assoc"); U = D.meta()["modes"]["assoc"]["units"]; w = "apple"
+    q = lambda u: (np.array([R.loc[w, f"r_{u.split('__')[1]}_{c}"] for c in C]))            # stored study value
+    fake = {f: {s: {w: None} for s in X.LLM_STUDIES} for f in X.LLM_FAMILIES}
+    assert X.llm_studies(fake, [w])["zhang"][w] is None
+    r = np.full(11, 0.05); res = {f: {s: {w: list(np.asarray(U[f"llm__{s}__{f}"]["B"]) + r * U[f"llm__{s}__{f}"]["m0"])} for s in X.LLM_STUDIES} for f in X.LLM_FAMILIES}
+    out = X.llm_studies(res, [w]); assert np.allclose(out["zhang"][w], r) and np.allclose(out["mukherjee"][w], r)
+    res["olmo"]["zhang"][w] = None; assert np.allclose(X.llm_studies(res, [w])["zhang"][w], r)          # a family without a value is left out
+
+def test_language_model_runner_fills_full_prompts(tmp_path):
+    """the runner, with the pipeline's mock engine: a new word is asked inside a full 85-item prompt"""
+    import subprocess, sys, os, json
+    pipe = X.pipeline_dir()
+    r = subprocess.run([sys.executable, str(Path(X.__file__).with_name("_pipeline_llm.py")), "run", str(pipe), str(tmp_path), "qwen", "quokka", "apple"],
+                       capture_output=True, text=True, env=dict(os.environ, WORDCOLOR_LLM_ENGINE="mock", WORDCOLOR_LLM_K="2"))
+    if "No module named" in r.stderr: pytest.skip("the pipeline's packages are not in this Python")
+    res = json.loads(r.stdout.split("@@RESULT@@", 1)[1]); items = pd.read_csv(tmp_path / "items_zhang.csv")
+    assert len(items) == 85 and list(items.id[:2]) == ["quokka", "apple"] and items.id.is_unique
+    assert set(res["qwen"]) == {"zhang", "mukherjee"} and len(res["qwen"]["zhang"]["quokka"]) == 11

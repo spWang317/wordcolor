@@ -9,7 +9,8 @@ where `lookup(word, sources=<those methods>)` would put a dictionary word.
 
 Connected so far — association mode: the text methods that read the n-gram count tables (Setlur, Özbal MI, Mohammad)
 and the image methods that read one captured result page (screenshot, Özbal, Rathore, Lin, comp-syn); referent mode:
-Grefenstette. The other image methods, the language-model group and sense selection are not connected yet."""
+Grefenstette. With a GPU, association mode also runs the language-model methods (Zhang, Mukherjee; three model
+families). The other image methods, referent-mode images and language models, and sense selection are not connected yet."""
 import json, os, shutil, subprocess, sys, threading, time
 from pathlib import Path
 import numpy as np
@@ -17,6 +18,7 @@ from . import data as D
 from .core import COLOURS, GROUPS, Value, _group_baseline, _jsd, _pct, methods, resolve
 
 NGRAM_STUDIES = {"assoc": ["setlur", "ozbal_mi", "mohammad"], "ref": ["grefenstette"]}
+LLM_STUDIES = ["zhang", "mukherjee"]; LLM_FAMILIES = ["qwen", "olmo", "llama"]   # association mode; a study = the mean of the three families
 PAGE_STUDIES = ["screenshot", "ozbal", "rathore", "lin2013", "compsyn"]    # association mode, from one captured result page
 CHROME = ["/Applications/Google Chrome.app", "/usr/bin/google-chrome", "/usr/bin/chromium", "C:/Program Files/Google/Chrome/Application/chrome.exe"]
 class ExtraMissing(RuntimeError): pass
@@ -37,6 +39,44 @@ def pipeline_python():
     """The Python that runs the pipeline's image steps (it needs selenium, Pillow, scikit-image, matplotlib, scipy):
     WORDCOLOR_PIPELINE_PYTHON, else the Python the module runs in."""
     return os.environ.get("WORDCOLOR_PIPELINE_PYTHON") or sys.executable
+
+def llm_python():
+    """The Python that runs the language-model steps (it needs vLLM): WORDCOLOR_LLM_PYTHON, else the pipeline Python."""
+    return os.environ.get("WORDCOLOR_LLM_PYTHON") or pipeline_python()
+
+def _llm_state():
+    """what is missing for the language-model group on this computer"""
+    pipe = pipeline_dir()
+    if not pipe: return ["the pipeline code (the repository's pipeline/ folder)"]
+    miss = []
+    if not shutil.which("nvidia-smi"): miss.append("a GPU (NVIDIA, about 24 GB of memory)")
+    if not (pipe / "llm" / "pins.json").is_file(): miss.append("the pinned model versions (pipeline/work/llm/pins.json)")
+    if not miss:
+        r = subprocess.run([llm_python(), "-c", "import vllm, pandas, pyarrow"], capture_output=True, text=True)
+        if r.returncode: miss.append("vLLM in the Python that runs the models (WORDCOLOR_LLM_PYTHON)")
+    return miss
+
+def _run_llm(words, progress=None):
+    """{study: {word: r~ (mean of the three families' r~) | None}}; every family has to finish."""
+    pipe = pipeline_dir(); W = work_dir() / "llm" / time.strftime("%Y%m%d_%H%M%S"); say = progress or (lambda *_: None)
+    say("asking the language models (three families, one after the other)")
+    r = subprocess.run([llm_python(), str(Path(__file__).with_name("_pipeline_llm.py")), "run", str(pipe), str(W), ",".join(LLM_FAMILIES), *words],
+                       capture_output=True, text=True)
+    if "@@RESULT@@" not in r.stdout: raise RuntimeError("the language-model step did not finish: " + (r.stderr.strip().splitlines() or ["no output"])[-1])
+    res = json.loads(r.stdout.split("@@RESULT@@", 1)[1]); bad = [f for f in LLM_FAMILIES if "error" in res.get(f, {"error": 1})]
+    if bad: raise RuntimeError("; ".join(res[f]["error"] for f in bad if f in res) or "a model family is missing")
+    return llm_studies(res, words)
+
+def llm_studies(res, words, mode="assoc"):
+    """the families' 11-colour tables → per study and word, the mean over families of r~ (a family without a value for
+    the word is left out of the mean, as in the dictionary; no family with a value → None)"""
+    out = {}
+    for s in LLM_STUDIES:
+        out[s] = {}
+        for w in words:
+            rs = [residual(mode, f"llm__{s}__{f}", res[f][s].get(w)) for f in LLM_FAMILIES]; rs = [x for x in rs if x is not None]
+            out[s][w] = np.mean(rs, 0) if rs else None
+    return out
 
 def work_dir():
     """Where captures and what is computed from them are kept on this computer (never part of the dictionary files)."""
@@ -69,7 +109,9 @@ def capabilities():
         if mode == "assoc":
             ms, miss, notes = _image_state(); rows.append(dict(group="img", mode=mode, methods=ms, ready=bool(ms), missing=miss, notes=notes))
         else: rows.append(dict(group="img", mode=mode, methods=[], ready=False, missing=["not connected yet"], notes=[]))
-        rows.append(dict(group="llm", mode=mode, methods=[], ready=False, missing=["not connected yet (needs a GPU and the six language models)"], notes=[]))
+        if mode == "assoc":
+            miss = _llm_state(); rows.append(dict(group="llm", mode=mode, methods=LLM_STUDIES if not miss else [], ready=not miss, missing=miss, notes=[]))
+        else: rows.append(dict(group="llm", mode=mode, methods=[], ready=False, missing=["not connected yet"], notes=[]))
     return rows
 
 def _step(args, cwd, what):
@@ -155,6 +197,11 @@ def compute(word, mode="assoc", progress=None):
             if "error" in o: notes.append(f"{s}: not run ({o['error']})"); continue
             study_r[s] = residual(mode, f"{g}__{s}", o["q"].get(w))
         notes += r["notes"]
+    r = caps["llm"]
+    if r["ready"]:
+        try: study_r.update({s: v[w] for s, v in _run_llm([w], progress).items()})
+        except Exception as e: notes.append(f"llm group not run ({e})")
+    else: notes.append(f"llm group not run ({'; '.join(r['missing'])})")
     if not study_r: raise ExtraMissing("No method could be run: " + "; ".join(notes))
     c = combine(mode, study_r); keep = frozenset(study_r); allm = methods(mode); ran = sorted({allm[m] for m in keep})
     v = Value(word=w, mode=mode, status=c["status"], query=str(word), S=c["S"], U=c["U"], n_groups=c["n_groups"], groups=c["groups"],
