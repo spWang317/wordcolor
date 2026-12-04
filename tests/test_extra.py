@@ -43,13 +43,14 @@ def test_text_methods_for_a_word_asked_for(work, monkeypatch):
     if not (tables / "tables_meta.json").is_file(): pytest.skip("the n-gram count tables are not on this computer")
     monkeypatch.setenv("WORDCOLOR_PIPELINE", str(work)); monkeypatch.setenv("WORDCOLOR_NGRAM", str(tables))
     assert [r["ready"] for r in X.capabilities() if r["group"] == "txt"] == [True, True]
+    monkeypatch.setattr(X, "_image_state", lambda: ([], ["not in this test"], []))            # the text group alone
     res = X._run_text(["apple", "jealousy", "durian"], "assoc", X.NGRAM_STUDIES["assoc"]); R = D.method_values("assoc")
     for s in X.NGRAM_STUDIES["assoc"]:
         for w in ("apple", "jealousy"):
             got = X.residual("assoc", f"txt__{s}", res[s]["q"][w]); want = R.loc[w, [f"r_{s}_{c}" for c in C]].to_numpy(float)
             assert (got is None and not np.isfinite(want).all()) or np.allclose(got, want, atol=1e-12), (s, w)
     v = X.compute("durian"); assert v.source == "computed_here" and v.word == "durian" and v.status in ("ok", "no_signal", "no_value")
-    assert set(v.methods_used) <= set(X.NGRAM_STUDIES["assoc"]) and v.n_groups <= 1 and "text group only" in v.message
+    assert set(v.methods_used) <= set(X.NGRAM_STUDIES["assoc"]) and v.n_groups <= 1 and "from 1 of the 3 groups (txt" in v.message
     assert X.compute("apple").source == "computed"                       # a dictionary word comes from the dictionary
 
 def test_without_the_extra_parts_the_answer_says_what_is_missing(monkeypatch, tmp_path):
@@ -58,3 +59,19 @@ def test_without_the_extra_parts_the_answer_says_what_is_missing(monkeypatch, tm
     assert not any(r["ready"] for r in X.capabilities())
     with pytest.raises(X.ExtraMissing, match="pipeline"): X.compute("durian")
     assert wc.lookup("durian").status == "not_in_dictionary"
+
+def test_image_step_reads_the_tables_the_pipeline_writes(tmp_path, monkeypatch):
+    """the image runner calls the pipeline's steps in order and reads its tables; here the steps are stand-ins that
+    write what the real ones write (the real capture opens a browser and is not part of the test run)"""
+    calls = []
+    def fake_step(args, cwd, what):
+        calls.append(str(args[0]) + (" " + str(args[1]) if str(args[0]) == "lin2013.py" else ""))
+        if str(args[0]) == "to_q.py":
+            out = tmp_path / "computed/image/studies/assoc"; out.mkdir(parents=True, exist_ok=True)
+            for s, row in (("screenshot", [1] + [0] * 10), ("ozbal", [0.5, 0.5] + [0] * 9), ("lin2013", [np.nan] * 11)):
+                pd.DataFrame([["new_word"] + row], columns=["word"] + C).to_parquet(out / f"img__{s}.parquet")
+    monkeypatch.setattr(X, "_step", fake_step); monkeypatch.setattr(X, "work_dir", lambda: tmp_path / "computed")
+    monkeypatch.setattr(X, "pipeline_dir", lambda: tmp_path)
+    r = X._run_image(["new word"], ["screenshot", "ozbal", "lin2013", "compsyn"])
+    assert calls == ["capture.py", "extract.py", "lin2013.py hist", "lin2013.py p", "compsyn_method.py", "to_q.py"]
+    assert r["screenshot"]["q"]["new word"][0] == 1 and r["lin2013"]["q"]["new word"] is None and "error" in r["compsyn"]

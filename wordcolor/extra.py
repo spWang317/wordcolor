@@ -7,22 +7,25 @@ group, groups averaged with the same weight. A word is computed with the methods
 methods defines the scale: S is read against the dictionary's words recombined from the same methods, so the value sits
 where `lookup(word, sources=<those methods>)` would put a dictionary word.
 
-Connected so far: the text methods that read the n-gram count tables (association: Setlur, Özbal MI, Mohammad;
-referent: Grefenstette). The image and language-model groups are not connected yet."""
-import json, os, subprocess, sys
+Connected so far — association mode: the text methods that read the n-gram count tables (Setlur, Özbal MI, Mohammad)
+and the image methods that read one captured result page (screenshot, Özbal, Rathore, Lin, comp-syn); referent mode:
+Grefenstette. The other image methods, the language-model group and sense selection are not connected yet."""
+import json, os, shutil, subprocess, sys
 from pathlib import Path
 import numpy as np
 from . import data as D
 from .core import COLOURS, GROUPS, Value, _group_baseline, _jsd, _pct, methods, resolve
 
 NGRAM_STUDIES = {"assoc": ["setlur", "ozbal_mi", "mohammad"], "ref": ["grefenstette"]}
+PAGE_STUDIES = ["screenshot", "ozbal", "rathore", "lin2013", "compsyn"]    # association mode, from one captured result page
+CHROME = ["/Applications/Google Chrome.app", "/usr/bin/google-chrome", "/usr/bin/chromium", "C:/Program Files/Google/Chrome/Application/chrome.exe"]
 class ExtraMissing(RuntimeError): pass
 
 def pipeline_dir():
     """The pipeline's `work` folder: WORDCOLOR_PIPELINE, else `pipeline/work` beside the package (a clone of the repository)."""
     here = Path(__file__).resolve().parent.parent
     for d in ([Path(os.environ["WORDCOLOR_PIPELINE"]).expanduser()] if os.environ.get("WORDCOLOR_PIPELINE") else []) + [here / "pipeline" / "work", here.parent]:
-        if (d / "text" / "studies.py").is_file() and (d / "merge" / "merge.py").is_file(): return d
+        if (d / "text" / "studies.py").is_file() and (d / "merge" / "merge.py").is_file(): return d.resolve()
     return None
 
 def ngram_tables():
@@ -30,14 +33,70 @@ def ngram_tables():
     d = Path(os.environ["WORDCOLOR_NGRAM"]).expanduser() if os.environ.get("WORDCOLOR_NGRAM") else D.data_dir() / "full" / "ngram_tables"
     return d if (d / "tables_meta.json").is_file() else None
 
+def pipeline_python():
+    """The Python that runs the pipeline's image steps (it needs selenium, Pillow, scikit-image, matplotlib, scipy):
+    WORDCOLOR_PIPELINE_PYTHON, else the Python the module runs in."""
+    return os.environ.get("WORDCOLOR_PIPELINE_PYTHON") or sys.executable
+
+def work_dir():
+    """Where captures and what is computed from them are kept on this computer (never part of the dictionary files)."""
+    return D.data_dir() / "computed"
+
+def _image_state():
+    """(methods that can run, what is missing for the group, notes on methods left out)"""
+    pipe = pipeline_dir(); miss, notes = [], []
+    if not pipe: return [], ["the pipeline code (the repository's pipeline/ folder)"], []
+    if not (pipe.parent / "capture_pkg" / "capture.py").is_file(): miss.append("the capture scripts (pipeline/capture_pkg)")
+    if not any(Path(c).exists() for c in CHROME) and not shutil.which("google-chrome") and not shutil.which("chromium"): miss.append("Google Chrome")
+    r = subprocess.run([pipeline_python(), "-c", "import selenium, PIL, skimage, matplotlib, scipy, pandas, pyarrow"], capture_output=True, text=True)
+    if r.returncode: miss.append("Python packages for the image steps (" + (r.stderr.strip().splitlines() or ["?"])[-1].replace("ModuleNotFoundError: ", "") + ")")
+    ok = ["screenshot", "ozbal"]
+    need = {"rathore": ["ext/parraga/ColourCategorisation", "ext/gptcca/gpt-cca-main/experiments/data/uw58.json"], "lin2013": ["ext/c3/c3_data.json"], "compsyn": ["ext/compsyn/comp-syn"]}
+    if not (pipe / "ext/parraga/ColourCategorisation").exists(): miss.append("the Parraga colour categorisation (pipeline/work/ext/parraga) — the extraction step stops without it")
+    for m, paths in need.items():
+        lack = [q for q in paths if not (pipe / q).exists()]
+        if lack: notes.append(f"{m}: needs " + ", ".join(lack))
+        else: ok.append(m)
+    return ([m for m in PAGE_STUDIES if m in ok] if not miss else []), miss, notes
+
 def capabilities():
-    """What this computer can compute for a new word: one row per group and mode, with what is missing."""
+    """What this computer can compute for a new word: one row per group and mode — the methods that can run, what is
+    missing, and which methods of the group are left out."""
     pipe, tables = pipeline_dir(), ngram_tables(); rows = []
     for mode in ("assoc", "ref"):
         miss = ([] if pipe else ["the pipeline code (the repository's pipeline/ folder)"]) + ([] if tables else ["the n-gram count tables (232 MB, from the archive)"])
-        rows.append(dict(group="txt", mode=mode, methods=NGRAM_STUDIES[mode], ready=not miss, missing=miss))
-        for g in ("img", "llm"): rows.append(dict(group=g, mode=mode, methods=[], ready=False, missing=["not connected yet"]))
+        rows.append(dict(group="txt", mode=mode, methods=NGRAM_STUDIES[mode] if not miss else [], ready=not miss, missing=miss, notes=[]))
+        if mode == "assoc":
+            ms, miss, notes = _image_state(); rows.append(dict(group="img", mode=mode, methods=ms, ready=bool(ms), missing=miss, notes=notes))
+        else: rows.append(dict(group="img", mode=mode, methods=[], ready=False, missing=["not connected yet"], notes=[]))
+        rows.append(dict(group="llm", mode=mode, methods=[], ready=False, missing=["not connected yet (needs a GPU and the six language models)"], notes=[]))
     return rows
+
+def _step(args, cwd, what):
+    r = subprocess.run([pipeline_python(), *map(str, args)], cwd=str(cwd), capture_output=True, text=True)
+    if r.returncode: raise RuntimeError(f"{what} did not finish: " + ((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1])
+
+def _run_image(words, studies, progress=None):
+    """Capture one result page per word (words already captured are not captured again), run the pipeline's image steps
+    on the captures, and return {study: {word: [11 numbers] | None}}. The captures stay in work_dir()/image/shots."""
+    import pandas as pd
+    pipe = pipeline_dir(); img = pipe / "image"; cap = pipe.parent / "capture_pkg"; W = work_dir() / "image"; W.mkdir(parents=True, exist_ok=True)
+    say = progress or (lambda *_: None)
+    say("capturing the result page" + ("s" if len(words) > 1 else "")); _step(["capture.py", "--words", ",".join(w.replace(" ", "_") for w in words), "--out", W / "shots"], cap, "the capture")
+    say("reading the page"); _step(["extract.py", "--roots", W / "shots", "--out", W / "pre", "--workers", 2], img, "the extraction")
+    args = ["to_q.py", "--pre", W / "pre", "--out", W / "studies"]
+    if "lin2013" in studies:
+        _step(["lin2013.py", "hist", "--roots", W / "shots", "--out", W / "pre_lin", "--workers", 2], img, "the Lin et al. step")
+        _step(["lin2013.py", "p", "--pre", W / "pre_lin", "--model", pipe / "ext/c3/c3_data.json", "--out", W / "lin.parquet"], img, "the Lin et al. step"); args += ["--lin", W / "lin.parquet"]
+    if "compsyn" in studies:
+        _step(["compsyn_method.py", "--roots", W / "shots", "--out", W / "pre_compsyn", "--workers", 2], img, "the comp-syn step"); args += ["--compsyn", W / "pre_compsyn"]
+    say("turning colours into the 11 colour terms"); _step(args, img, "the table step"); out = {}
+    for s in studies:
+        f = W / "studies" / "assoc" / f"img__{s}.parquet"
+        if not f.is_file(): out[s] = {"error": "the step wrote no table"}; continue
+        T = pd.read_parquet(f).set_index("word")[COLOURS].astype(float)
+        out[s] = {"q": {w: (None if w.replace(" ", "_") not in T.index or not np.isfinite(T.loc[w.replace(" ", "_")]).all() else [float(x) for x in T.loc[w.replace(" ", "_")]]) for w in words}}
+    return out
 
 def _run_text(words, mode, studies):
     pipe, tables = pipeline_dir(), ngram_tables()
@@ -76,22 +135,32 @@ def combine(mode, study_r):
     if mean.sum() <= 0: return dict(out, status="no_signal")
     return dict(out, status="ok", dist=dict(zip(COLOURS, map(float, mean / mean.sum()))))
 
-def compute(word, mode="assoc"):
-    """The value of a word that is not in the dictionary, computed on this computer with the methods it can run.
-    A dictionary word is returned from the dictionary (lookup); this function is for the others."""
+def compute(word, mode="assoc", progress=None):
+    """The value of a word that is not in the dictionary, computed on this computer with the groups and methods it can
+    run (capabilities()). A dictionary word is returned from the dictionary (lookup); this function is for the others.
+    progress: an optional function called with a short text at each step."""
     from .core import lookup
     mode = D._mode(mode); w, _ = resolve(word)
     if w is not None: return lookup(w, mode)
-    w = " ".join(str(word).strip().lower().split()); res = _run_text([w], mode, NGRAM_STUDIES[mode]); study_r, notes = {}, []
-    for s, o in res.items():
-        if "error" in o: notes.append(f"{s}: not run ({o['error']})"); continue
-        study_r[s] = residual(mode, f"txt__{s}", o["q"].get(w))
+    w = " ".join(str(word).strip().lower().split()); caps = {r["group"]: r for r in capabilities() if r["mode"] == mode}; study_r, notes = {}, []
+    if not any(r["ready"] for r in caps.values()):
+        raise ExtraMissing("Nothing can be computed on this computer yet. Missing: " + "; ".join(f"{g}: {', '.join(r['missing'])}" for g, r in caps.items()))
+    for g, run in (("txt", lambda ms: _run_text([w], mode, ms)), ("img", lambda ms: _run_image([w], ms, progress))):
+        r = caps[g]
+        if not r["ready"]: notes.append(f"{g} group not run ({'; '.join(r['missing'])})"); continue
+        if progress and g == "txt": progress("looking the word up in the book counts")
+        try: res = run(r["methods"])
+        except Exception as e: notes.append(f"{g} group not run ({e})"); continue
+        for s, o in res.items():
+            if "error" in o: notes.append(f"{s}: not run ({o['error']})"); continue
+            study_r[s] = residual(mode, f"{g}__{s}", o["q"].get(w))
+        notes += r["notes"]
     if not study_r: raise ExtraMissing("No method could be run: " + "; ".join(notes))
-    c = combine(mode, study_r); keep = frozenset(study_r)
+    c = combine(mode, study_r); keep = frozenset(study_r); allm = methods(mode); ran = sorted({allm[m] for m in keep})
     v = Value(word=w, mode=mode, status=c["status"], query=str(word), S=c["S"], U=c["U"], n_groups=c["n_groups"], groups=c["groups"],
               methods_used=c["methods_used"], source="computed_here", dist=c["dist"],
               S_pct=_pct(mode, keep, "S", c["S"]), U_pct=_pct(mode, keep, "U", c["U"]),
               methods={m: (None if r is None else dict(zip(COLOURS, map(float, r)))) for m, r in study_r.items()},
-              message="Computed on this computer with " + ", ".join(sorted(keep)) + " (text group only; the image and language-model groups are not part of this value)." + ("".join(" " + n for n in notes)))
+              message=f"Computed on this computer from {len(ran)} of the 3 groups ({', '.join(ran)}; methods: {', '.join(sorted(keep))}). " + " ".join(n + "." for n in notes))
     if v.dist: v.top = max(v.dist, key=v.dist.get)
     return v
