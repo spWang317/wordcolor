@@ -177,6 +177,10 @@ def test_model_removal_and_reasons(tmp_path, monkeypatch):
         (P.model_dir(repo) / "blobs").mkdir(); (P.model_dir(repo) / "blobs" / "s").write_text("{}"); (d / "config.json").symlink_to(P.model_dir(repo) / "blobs" / "s")
     assert P.have_model("a/b", "rev") and P.drop("a/b") > 0
     assert not P.model_dir("a/b").exists() and not list((tmp_path / "blobs" / "41").iterdir()) and (tmp_path / "blobs" / "7e" / "bbb").exists() and P.have_model("c/d", "rev")
+    e = P.model_dir("e/f") / "snapshots" / "rev"; e.mkdir(parents=True); (e / "tokenizer.json").symlink_to(tmp_path / "blobs" / "7e" / "bbb")       # a file two models share
+    P.drop("e/f"); assert (tmp_path / "blobs" / "7e" / "bbb").exists() and P.have_model("c/d", "rev") and not P.ours("c/d")
+    monkeypatch.setattr("huggingface_hub.snapshot_download", lambda *a, **k: None); P.fetch("g/h", "rev"); assert P.ours("g/h")                    # a model the runner brings in is marked
+    P.fetch("c/d", "rev"); assert not P.ours("c/d")                                                                                              # one that was here is not
     monkeypatch.setattr(P, "need_gb", lambda *a: 16.0); monkeypatch.setattr(P.shutil, "disk_usage", lambda p: type("U", (), {"free": 7 * 2**30})())
     assert "needs 16 GB and 7 GB are free" in P.ready(None, "x/y", "rev")
     monkeypatch.setattr(P, "need_gb", lambda *a: (_ for _ in ()).throw(type("GatedRepoError", (Exception,), {})("403"))); assert "accepted its licence" in P.ready(None, "x/y", "rev")
@@ -200,3 +204,9 @@ def test_sense_from_a_context_with_the_mock_models(monkeypatch):
         ids = [c["synset"] for c in X.senses("bank")]; assert v["choice"]["chosen"] == ids[v["sense"] - 1] and v["word"] == f"bank|{v['choice']['chosen']}"
         assert v["n_groups"] == 1 and set(v["methods_used"]) == set(X.LLM_STUDIES) and X.sense_value("bank", v["sense"])["where"] == "computed_here"
     w = X.compute_sense("bank", sense=2); assert w["sense"] == 2 and set(w["methods_used"]) == set(X.LLM_STUDIES) and "choice" not in w
+
+def test_a_word_without_wordnet_senses_runs_nothing(monkeypatch):
+    monkeypatch.setattr(X, "_run_llm", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no model for a word without senses")))
+    monkeypatch.setattr(X, "senses", lambda w: [])
+    v = X.compute_sense("zzyzzx", context="The zzyzzx is here."); assert v["where"] == "no_senses" and v["sense"] is None
+    with pytest.raises(ValueError): X.compute_sense("bank", context="12.5")

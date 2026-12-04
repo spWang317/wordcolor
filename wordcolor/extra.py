@@ -294,6 +294,15 @@ def sense_value(word, sense):
     v, raw = _value(key, "assoc", sr, "Computed with the dictionary", source="dictionary_sense")
     return dict(v.to_dict(), raw=raw, sense=c["number"], definition=c["definition"], where="dictionary")
 
+def _llm_sense_needs():
+    """what the word-sense steps need beyond the language-model group itself, as a phrase ("" when nothing is missing)"""
+    pipe = pipeline_dir(); miss = []
+    if not (pipe / "llm" / "sense_all_items.csv").is_file(): miss.append("the sense items of the dictionary run (pipeline/work/llm/sense_all_items.csv)")
+    code = "import os, wn, wn.morphy\nif os.environ.get('WORDCOLOR_WN'): wn.config.data_directory = os.path.expanduser(os.environ['WORDCOLOR_WN'])\nwn.Wordnet('oewn:2024')"
+    if subprocess.run([llm_python(), "-c", code], capture_output=True, text=True).returncode:
+        miss.append("the wn package with Open English WordNet 2024 in the Python that runs the models (WORDCOLOR_LLM_PYTHON)")
+    return " and ".join(miss)
+
 def compute_sense(word, sense=None, context=None, progress=None):
     """The value of one sense of a word, computed on this computer (association mode; the word may be in the dictionary
     or not). sense: the number from senses(word) or a synset id; or context: a sentence or phrase with the word, from
@@ -304,9 +313,21 @@ def compute_sense(word, sense=None, context=None, progress=None):
     → dict as sense_value; with a context it also has "choice". When the context reads as a name (company, brand,
     person, place) or the word has no WordNet sense, there is no sense value: {"where": "name" | "no_senses", …}."""
     if (sense is None) == (context is None): raise ValueError("give either sense= or context=")
-    w = resolve(word)[0] or _norm(word); notes = []; say = progress or (lambda *_: None); caps = {r["group"]: r for r in capabilities() if r["mode"] == "assoc"}
-    asked = choice = None
-    if caps["llm"]["ready"]:
+    if context is not None:
+        context = " ".join(str(context).split())
+        if not any(ch.isalpha() for ch in context): raise ValueError("context: a sentence or phrase with the word")
+    w = resolve(word)[0] or _norm(word); notes = []; say = progress or (lambda *_: None)
+    if not senses(w):                                                       # nothing to choose from: no model is loaded
+        if sense is not None: _pick(w, sense)
+        return dict(word=w, mode="assoc", sense=None, choice=None, where="no_senses", message="WordNet has no sense for this word: the word value applies.")
+    if sense is not None: _pick(w, sense)                                   # a wrong number stops here, before anything runs
+    caps = {r["group"]: r for r in capabilities() if r["mode"] == "assoc"}; T = _stored_senses(); asked = choice = None
+    stored = context is None and T is not None and f"{w}|{_pick(w, sense)[1]['synset']}" in T.index      # its language-model values were computed with the dictionary
+    if caps["llm"]["ready"] and not stored:
+        miss = _llm_sense_needs()
+        if miss and context is not None: raise ExtraMissing("Choosing a sense from a context needs " + miss)
+        if miss: notes.append(f"llm group not run ({miss})")
+    if caps["llm"]["ready"] and not stored and not notes:
         try: asked = _run_llm([], progress, senses=[dict(word=w, context=context)])
         except Exception as e:
             if context is not None: raise
@@ -318,9 +339,9 @@ def compute_sense(word, sense=None, context=None, progress=None):
             return dict(word=w, mode="assoc", sense=None, choice=choice, where="no_senses" if choice["chosen"] == "" else "name",
                         message=("WordNet has no sense for this word" if choice["chosen"] == "" else "The context reads as a name (a company, brand, product, person or place)") + ": the word value applies.")
         sense = choice["chosen"]
-    w, c = _pick(w, sense); key = f"{w}|{c['synset']}"; q = c["query"]; sr = {}; allm = methods("assoc"); T = _stored_senses()
+    w, c = _pick(w, sense); key = f"{w}|{c['synset']}"; q = c["query"]; sr = {}; allm = methods("assoc")
     if asked is not None:
-        sr.update({m: asked["senses"][m].get(key) for m in LLM_STUDIES}); notes.append("Zhang's value depends in part on the other items asked in the same prompt")
+        sr.update({m: asked["senses"][m].get(key) for m in LLM_STUDIES}); notes.append("Zhang's value depends in part on the other items asked in the same prompt (here, the word's other senses among them)")
     elif T is not None and key in T.index:
         for m in LLM_STUDIES:
             a = T.loc[key, [f"r_{m}_{x}" for x in COLOURS]].to_numpy(float); sr[m] = a if np.isfinite(a).all() else None
