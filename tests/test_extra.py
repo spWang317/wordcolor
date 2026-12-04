@@ -8,6 +8,11 @@ import wordcolor as wc
 from wordcolor import data as D, extra as X
 from wordcolor.core import COLOURS as C
 
+@pytest.fixture(autouse=True)
+def _own_folder(tmp_path, monkeypatch):
+    """values computed in a test are kept in the test's own folder, never among the user's"""
+    monkeypatch.setattr(X, "work_dir", lambda: tmp_path / "computed")
+
 def test_baselines_recorded_with_the_dictionary_give_the_stored_method_values(work):
     """q − B, clipped, / m0 with the recorded B and m0 = the method values the dictionary holds (every unit, both modes)"""
     for mode in ("assoc", "ref"):
@@ -98,3 +103,17 @@ def test_language_model_runner_fills_full_prompts(tmp_path):
     res = json.loads(r.stdout.split("@@RESULT@@", 1)[1]); items = pd.read_csv(tmp_path / "items_zhang.csv")
     assert len(items) == 85 and list(items.id[:2]) == ["quokka", "apple"] and items.id.is_unique
     assert set(res["qwen"]) == {"zhang", "mukherjee"} and len(res["qwen"]["zhang"]["quokka"]) == 11
+
+def test_text_profile_counts_words_computed_here(tmp_path, monkeypatch):
+    """a word outside the dictionary that was computed on this computer is counted in a text profile when asked for"""
+    import json, wordcolor as wc
+    monkeypatch.setattr(X, "work_dir", lambda: tmp_path)
+    try: base = wc.text_profile("The zzyzzx is here.")
+    except Exception as e: pytest.skip(f"text backend: {e}")
+    assert "zzyzzx" in base.out_of_dictionary
+    raw = [0.0] * 11; raw[C.index("pink")] = 5.0
+    f = X._file("zzyzzx", "assoc"); f.parent.mkdir(parents=True); f.write_text(json.dumps(dict(word="zzyzzx", raw=raw, n_groups=2, computed_on="2026-12-04")))
+    assert wc.text_profile("The zzyzzx is here.").profile == base.profile                      # default: dictionary words only
+    p = wc.text_profile("The zzyzzx is here.", computed_words="stored")
+    assert p.top == "pink" and "zzyzzx" not in p.out_of_dictionary and p.tokens.computed_here.sum() == 1
+    with pytest.raises(ValueError): wc.text_profile("The zzyzzx is here.", computed_words="stored", exclude=["img"])

@@ -71,7 +71,7 @@ def status_json():
                        "why_top_only": H.WHY_TOP_ONLY}).encode()
 
 def tokens_json(text, mode):
-    """sentences with their tokens: [start, end, kind, word]; kind: p plain · o outside the dictionary · w word · x word not counted in this mode."""
+    """sentences with their tokens: [start, end, kind, word]; kind: p plain · o outside the dictionary (word = its base form) · w word · x word not counted in this mode."""
     from . import text as T
     tok = T.classify(text, mode); out = []
     u16 = [0]                                              # the page counts positions as JavaScript does (UTF-16 units)
@@ -80,7 +80,7 @@ def tokens_json(text, mode):
         a = u16[int(g.start.min())]; b = u16[int(g.end.max())]; toks = []
         for t in g.itertuples(index=False):
             kind = {"content": "w", "out_of_dictionary": "o", "not_a_noun": "x", "no_referent_value": "w"}.get(t.status, "p")
-            toks.append([u16[int(t.start)], u16[int(t.end)], kind, t.word if isinstance(t.word, str) else None, t.status in ("stop_word", "number", "name")])
+            toks.append([u16[int(t.start)], u16[int(t.end)], kind, t.word if isinstance(t.word, str) else (str(t.lemma).lower() if kind == "o" else None), t.status in ("stop_word", "number", "name")])
         out.append({"start": a, "end": b, "toks": toks})
     return _dumps({"sentences": out}).encode()
 
@@ -140,14 +140,20 @@ class _H(BaseHTTPRequestHandler):
         except Exception as e: self._send(_dumps({"error": str(e)}).encode(), code=500)
     def do_POST(self):
         if not self._local(): return
-        if self.path not in ("/api/tokens", "/api/setup", "/api/open", "/api/compute"): return self._send(b'{"error":"not found"}', code=404)
+        if self.path not in ("/api/tokens", "/api/setup", "/api/open", "/api/compute", "/api/computed"): return self._send(b'{"error":"not found"}', code=404)
         req = self._body(1_000_000 if self.path == "/api/tokens" else 65_536)
         if req is None: return
         if self.path == "/api/compute":
             from . import extra as X
-            word = " ".join(str(req.get("word", "")).split())[:80]; mode = req.get("mode", "assoc")
-            if not word or mode not in ("assoc", "ref"): return self._send(b'{"error":"word and mode"}', code=400)
-            return self._send(_dumps({"started": X.JOB.start(word, mode)}).encode())
+            ws = req.get("words") if isinstance(req.get("words"), list) else [req.get("word", "")]
+            ws = [w for w in (" ".join(str(x).split())[:80] for x in ws[:2000]) if w]; mode = req.get("mode", "assoc")
+            if not ws or mode not in ("assoc", "ref"): return self._send(b'{"error":"word and mode"}', code=400)
+            return self._send(_dumps({"started": X.JOB.start(ws, mode)}).encode())
+        if self.path == "/api/computed":
+            from . import extra as X
+            ws = req.get("words") if isinstance(req.get("words"), list) else []; mode = req.get("mode", "assoc")
+            if mode not in ("assoc", "ref"): return self._send(b'{"error":"mode"}', code=400)
+            return self._send(_dumps({"values": X.computed_many([str(x)[:80] for x in ws[:5000]], mode)}).encode())
         if self.path == "/api/open":
             from . import setup as S
             try: return self._send(_dumps({"opened": S.open_folder(str(req.get("key")))}).encode())

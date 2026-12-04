@@ -10,6 +10,8 @@ One process per model family (the model is loaded once and shared by the steps);
 
     python _pipeline_llm.py run    <pipeline work folder> <out folder> <family,family,...> <word> [<word> ...]
     python _pipeline_llm.py family <pipeline work folder> <out folder> <family>          (called by run)
+    python _pipeline_llm.py prepare <pipeline work folder> <out folder> <word> [<word> ...]   (item lists only)
+A family whose answers are already complete in the out folder is not asked again (its model is not loaded).
 Environment: WORDCOLOR_LLM_ENGINE (default: the pipeline's default, vLLM), WORDCOLOR_LLM_K (default 300, the
 dictionary's number of repeats), CUDA_VISIBLE_DEVICES as usual."""
 import argparse, json, os, subprocess, sys
@@ -59,4 +61,5 @@ def run(work, out, fams, words):
 
 if __name__ == "__main__":
     if sys.argv[1] == "family": family(sys.argv[2], Path(sys.argv[3]), sys.argv[4])
+    elif sys.argv[1] == "prepare": prepare(sys.argv[2], Path(sys.argv[3]).resolve(), sys.argv[4:])
     else: run(sys.argv[2], sys.argv[3], sys.argv[4].split(","), sys.argv[5:])

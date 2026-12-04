@@ -165,7 +165,7 @@ def combine(mode, study_r):
         vs = [np.asarray(study_r[m], float) for m in ms if study_r[m] is not None]
         G[g] = np.mean(vs, 0) if vs else None                              # None: the group has no value for the word
     present = [g for g in G if G[g] is not None]; n = len(present)
-    out = dict(n_groups=n, S=None, U=None, dist=None, groups={g: None for g in G}, methods_used=tuple(sorted(keep)))
+    out = dict(n_groups=n, S=None, U=None, dist=None, raw=None, groups={g: None for g in G}, methods_used=tuple(sorted(keep)))
     if not n: return dict(out, status="no_value")
     Z = {g: (float(G[g].sum()) - base[g][0]) / base[g][1] for g in present if base[g][1] > 0}   # a group whose baseline words all have the same total has no scale
     out["S"] = float(sum(Z.values()) / np.sqrt(len(Z))) if Z else None
@@ -173,65 +173,87 @@ def combine(mode, study_r):
     sig = [g for g in present if G[g].sum() > 0]
     if len(sig) >= 2:
         sh = {g: G[g] / G[g].sum() for g in sig}; out["U"] = float(np.mean([1 - _jsd(sh[a], sh[b]) for i, a in enumerate(sig) for b in sig[i + 1:]]))
-    mean = np.sum([G[g] for g in present], 0) / n
+    mean = np.sum([G[g] for g in present], 0) / n; out["raw"] = [float(x) for x in mean]      # the value before it is made to sum to 1
     if mean.sum() <= 0: return dict(out, status="no_signal")
     return dict(out, status="ok", dist=dict(zip(COLOURS, map(float, mean / mean.sum()))))
 
-def compute(word, mode="assoc", progress=None):
-    """The value of a word that is not in the dictionary, computed on this computer with the groups and methods it can
-    run (capabilities()). A dictionary word is returned from the dictionary (lookup); this function is for the others.
+def _norm(word): return " ".join(str(word).strip().lower().split())
+
+def compute_many(words, mode="assoc", progress=None):
+    """The values of several words that are not in the dictionary, each group run once for all of them, with the groups
+    and methods this computer can run (capabilities()). → {word: Value}. Dictionary words are left out (use lookup).
     progress: an optional function called with a short text at each step."""
-    from .core import lookup
-    mode = D._mode(mode); w, _ = resolve(word)
-    if w is not None: return lookup(w, mode)
-    w = " ".join(str(word).strip().lower().split()); caps = {r["group"]: r for r in capabilities() if r["mode"] == mode}; study_r, notes = {}, []
+    mode = D._mode(mode); ws = list(dict.fromkeys(_norm(w) for w in words if resolve(w)[0] is None and _norm(w)))
+    if not ws: return {}
+    caps = {r["group"]: r for r in capabilities() if r["mode"] == mode}; study_r, notes = {}, []; say = progress or (lambda *_: None)
     if not any(r["ready"] for r in caps.values()):
         raise ExtraMissing("Nothing can be computed on this computer yet. Missing: " + "; ".join(f"{g}: {', '.join(r['missing'])}" for g, r in caps.items()))
-    for g, run in (("txt", lambda ms: _run_text([w], mode, ms)), ("img", lambda ms: _run_image([w], ms, progress))):
+    for g, run in (("txt", lambda ms: _run_text(ws, mode, ms)), ("img", lambda ms: _run_image(ws, ms, progress))):
         r = caps[g]
         if not r["ready"]: notes.append(f"{g} group not run ({'; '.join(r['missing'])})"); continue
-        if progress and g == "txt": progress("looking the word up in the book counts")
+        if g == "txt": say("looking the word" + ("s" if len(ws) > 1 else "") + " up in the book counts")
         try: res = run(r["methods"])
         except Exception as e: notes.append(f"{g} group not run ({e})"); continue
         for s, o in res.items():
             if "error" in o: notes.append(f"{s}: not run ({o['error']})"); continue
-            study_r[s] = residual(mode, f"{g}__{s}", o["q"].get(w))
+            study_r[s] = {w: residual(mode, f"{g}__{s}", o["q"].get(w)) for w in ws}
         notes += r["notes"]
     r = caps["llm"]
     if r["ready"]:
-        try: study_r.update({s: v[w] for s, v in _run_llm([w], progress).items()})
+        try: study_r.update(_run_llm(ws, progress))
         except Exception as e: notes.append(f"llm group not run ({e})")
     else: notes.append(f"llm group not run ({'; '.join(r['missing'])})")
     if not study_r: raise ExtraMissing("No method could be run: " + "; ".join(notes))
-    c = combine(mode, study_r); keep = frozenset(study_r); allm = methods(mode); ran = sorted({allm[m] for m in keep})
-    v = Value(word=w, mode=mode, status=c["status"], query=str(word), S=c["S"], U=c["U"], n_groups=c["n_groups"], groups=c["groups"],
-              methods_used=c["methods_used"], source="computed_here", dist=c["dist"],
-              S_pct=_pct(mode, keep, "S", c["S"]), U_pct=_pct(mode, keep, "U", c["U"]),
-              methods={m: (None if r is None else dict(zip(COLOURS, map(float, r)))) for m, r in study_r.items()},
-              message=f"Computed on this computer from {len(ran)} of the 3 groups ({', '.join(ran)}; methods: {', '.join(sorted(keep))}). " + " ".join(n + "." for n in notes))
-    if v.dist: v.top = max(v.dist, key=v.dist.get)
-    _keep(v); return v
+    keep = frozenset(study_r); allm = methods(mode); ran = sorted({allm[m] for m in keep}); out = {}
+    for w in ws:
+        sr = {s: study_r[s][w] for s in study_r}; c = combine(mode, sr)
+        v = Value(word=w, mode=mode, status=c["status"], query=w, S=c["S"], U=c["U"], n_groups=c["n_groups"], groups=c["groups"],
+                  methods_used=c["methods_used"], source="computed_here", dist=c["dist"],
+                  S_pct=_pct(mode, keep, "S", c["S"]), U_pct=_pct(mode, keep, "U", c["U"]),
+                  methods={m: (None if r is None else dict(zip(COLOURS, map(float, r)))) for m, r in sr.items()},
+                  message=f"Computed on this computer from {len(ran)} of the 3 groups ({', '.join(ran)}; methods: {', '.join(sorted(keep))}). " + " ".join(n + "." for n in notes))
+        if v.dist: v.top = max(v.dist, key=v.dist.get)
+        _keep(v, c["raw"]); out[w] = v
+    return out
 
-def _file(word, mode): return work_dir() / "values" / mode / (" ".join(str(word).strip().lower().split()).replace("/", "_") + ".json")
-def _keep(v):
+def compute(word, mode="assoc", progress=None):
+    """The value of one word that is not in the dictionary (see compute_many). A dictionary word is returned from the
+    dictionary (lookup)."""
+    from .core import lookup
+    w, _ = resolve(word)
+    return lookup(w, mode) if w is not None else compute_many([word], mode, progress)[_norm(word)]
+
+def _file(word, mode): return work_dir() / "values" / mode / (_norm(word).replace("/", "_") + ".json")
+def _keep(v, raw=None):
     """A computed value is kept on this computer, apart from the dictionary files, with the day it was computed."""
     f = _file(v.word, v.mode); f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(dict(v.to_dict(), computed_on=time.strftime("%Y-%m-%d")), allow_nan=False))
+    f.write_text(json.dumps(dict(v.to_dict(), raw=raw, computed_on=time.strftime("%Y-%m-%d")), allow_nan=False))
 def computed(word, mode="assoc"):
     """The value computed earlier on this computer for a word outside the dictionary, as a dict (with `computed_on`), or None."""
     f = _file(word, D._mode(mode)); return json.loads(f.read_text()) if f.is_file() else None
 
+def computed_many(words, mode="assoc"):
+    """Of the words given, those computed earlier on this computer that have a colour signal:
+    {word: {"raw": the value before normalisation (11 numbers, the weight a word has in a text profile), "n_groups", "computed_on"}}"""
+    out = {}
+    for w in dict.fromkeys(map(_norm, words)):
+        v = computed(w, mode)
+        if v and v.get("raw") and sum(v["raw"]) > 0: out[w] = dict(raw=v["raw"], n_groups=v["n_groups"], computed_on=v["computed_on"])
+    return out
+
 class _Job:
     """One computation at a time, followed by the screen."""
-    def __init__(self): self.lock = threading.Lock(); self.state = dict(running=False, word=None, mode=None, step="", error=None, done=False)
+    def __init__(self): self.lock = threading.Lock(); self.state = dict(running=False, word=None, n=0, mode=None, step="", error=None, done=False)
     def snapshot(self):
         with self.lock: return dict(self.state)
-    def start(self, word, mode):
+    def start(self, words, mode):
+        """words: one word or a list; `word` in the state is the first of them, `n` their number"""
+        words = [words] if isinstance(words, str) else list(words)
         with self.lock:
             if self.state["running"]: return False
-            self.state = dict(running=True, word=word, mode=mode, step="starting", error=None, done=False)
+            self.state = dict(running=True, word=words[0], n=len(words), mode=mode, step="starting", error=None, done=False)
         def work():
-            try: compute(word, mode, progress=lambda t: self.state.__setitem__("step", t)); err = None
+            try: compute_many(words, mode, progress=lambda t: self.state.__setitem__("step", t)); err = None
             except Exception as e: err = str(e)
             with self.lock: self.state.update(running=False, done=True, error=err, step="")
         threading.Thread(target=work, daemon=True).start(); return True

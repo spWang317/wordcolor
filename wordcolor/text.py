@@ -88,8 +88,13 @@ def classify(text, mode="assoc", nlp=None, model=None):
         word.append(w); status.append(st)
     return tok.assign(word=word, status=status).drop(columns=["is_punct", "like_num"])
 
-def text_profile(text, mode="assoc", exclude=None, sources=None, by="sentence", prefer="computed", dataset=None, nlp=None, model=None):
+def text_profile(text, mode="assoc", exclude=None, sources=None, by="sentence", prefer="computed", dataset=None, nlp=None, model=None,
+                 computed_words=None):
     """The colour profile of a text.
+    computed_words  None (default): dictionary words only. "stored": words outside the dictionary that were computed
+            earlier on this computer are counted as well. "compute": those not yet computed are computed first
+            (wordcolor.extra; it can take minutes). Only with dictionary values of all methods (no exclude / sources).
+            Such tokens have computed_here = True in `tokens`.
     by      "sentence" (default), None, or a list of (start, end) character spans: the units of `segments`
     prefer  "computed" (dictionary values) or "human" (downloaded human distributions only)"""
     mode = D._mode(mode); keep = _selection(mode, exclude, sources)
@@ -107,6 +112,17 @@ def text_profile(text, mode="assoc", exclude=None, sources=None, by="sentence", 
         took = ok & tok.word.map(lambda w: w in vals and vals[w].sum() > 0)
         ng = _combined(mode, keep)["n_groups"]                                         # no method left has a value / a value with no colour
         tok.loc[ok & ~took, "status"] = [("no_value" if ng.get(w, 0) == 0 else "no_signal") for w in tok.word[ok & ~took]]
+        if computed_words is not None:
+            from . import extra as X
+            if computed_words not in ("stored", "compute"): raise ValueError("computed_words: None, 'stored' or 'compute'")
+            if keep != frozenset(X.methods(mode)): raise ValueError("computed_words works with the dictionary values of all methods (no exclude= / sources=)")
+            new = tok.status.eq("out_of_dictionary"); lem = tok.lemma[new].str.lower(); have = X.computed_many(lem.unique(), mode)
+            if computed_words == "compute":
+                todo = [w for w in lem.unique() if X.computed(w, mode) is None]
+                if todo: X.compute_many(todo, mode); have = X.computed_many(lem.unique(), mode)
+            hit = new & tok.lemma.str.lower().isin(list(have))
+            tok.loc[hit, "word"] = tok.lemma[hit].str.lower(); vals.update({w: np.asarray(v["raw"], float) for w, v in have.items()})
+            took = took | hit; tok["computed_here"] = hit
     else:
         from . import human as H
         sets = [dataset] if dataset else H.available(mode, "dist")
