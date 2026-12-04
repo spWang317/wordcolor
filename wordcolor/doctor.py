@@ -29,7 +29,13 @@ def doctor(verbose=True):
         for r in norms_status().itertuples():
             L.append((("ok" if r.state == "present" else r.state), f"norms: {r.label}", "" if r.state == "present" else f"{r.where} → {r.put_in}"))
     if any(x[0] == "missing" for x in L): L.append(("info", "to fetch what is missing in one step", "wordcolor setup"))
-    L.append(("info", "extra tier (words outside the dictionary, sense selection)", "not part of this release"))
+    if ok:
+        from .extra import capabilities
+        name = {"txt": "text group", "img": "image group", "llm": "language-model group"}
+        for r in capabilities():
+            if r["mode"] != "assoc": continue
+            L.append(("ok" if r["ready"] else "not here", f"words outside the dictionary: {name[r['group']]}",
+                      (", ".join(r["methods"]) if r["ready"] else "; ".join(r["missing"])) + ("".join(" · " + n for n in r["notes"]))))
     if verbose:
         for s, item, note in L: print(f"[{s:^14}] {item}" + (f"\n{'':17}{note}" if note else ""))
     return {"ok": ok, "lines": L}

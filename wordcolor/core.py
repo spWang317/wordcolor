@@ -155,8 +155,10 @@ def resolve(word, mode="assoc"):
     if q in idx: return q, False
     us = american(q, idx); return (us, True) if us else (None, False)
 
-def lookup(word, mode="assoc", exclude=None, sources=None, detail=False, prefer="computed", dataset=None):
+def lookup(word, mode="assoc", exclude=None, sources=None, detail=False, prefer="computed", dataset=None, compute=False):
     """The value of one word: 11-colour distribution, S, U and the number of groups that took part.
+    compute=True: a word that is not in the dictionary is computed on this computer if the extra parts are installed
+    (wordcolor.extra; the value says which groups took part). Without it such a word is reported as not in the dictionary.
     prefer="human": the distribution from downloaded human data instead (equal-weight mean of the sets that have the
     word, or the one set named by dataset=). A word without human data is reported as such; no computed value is put
     in its place. S and U belong to the computed value and are left empty."""
@@ -164,6 +166,9 @@ def lookup(word, mode="assoc", exclude=None, sources=None, detail=False, prefer=
     if prefer == "human": return _lookup_human(word, w, changed, mode, keep, dataset)
     if prefer != "computed": raise ValueError("prefer: 'computed' or 'human'")
     base = dict(mode=mode, query=str(word), spelling_changed=changed, methods_used=tuple(sorted(keep)))
+    if w is None and compute and prefer == "computed" and keep == frozenset(methods(mode)):
+        from . import extra
+        return extra.compute(word, mode)
     if w is None: return Value(word=str(word), status="not_in_dictionary", message=_MSG["not_in_dictionary"].format(q=str(word)), **base)
     T = _combined(mode, keep)
     if w not in T.index: return Value(word=w, status="no_referent_value", message=_MSG["no_referent_value"].format(w=w), **base)

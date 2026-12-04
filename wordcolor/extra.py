@@ -10,7 +10,7 @@ where `lookup(word, sources=<those methods>)` would put a dictionary word.
 Connected so far — association mode: the text methods that read the n-gram count tables (Setlur, Özbal MI, Mohammad)
 and the image methods that read one captured result page (screenshot, Özbal, Rathore, Lin, comp-syn); referent mode:
 Grefenstette. The other image methods, the language-model group and sense selection are not connected yet."""
-import json, os, shutil, subprocess, sys
+import json, os, shutil, subprocess, sys, threading, time
 from pathlib import Path
 import numpy as np
 from . import data as D
@@ -163,4 +163,29 @@ def compute(word, mode="assoc", progress=None):
               methods={m: (None if r is None else dict(zip(COLOURS, map(float, r)))) for m, r in study_r.items()},
               message=f"Computed on this computer from {len(ran)} of the 3 groups ({', '.join(ran)}; methods: {', '.join(sorted(keep))}). " + " ".join(n + "." for n in notes))
     if v.dist: v.top = max(v.dist, key=v.dist.get)
-    return v
+    _keep(v); return v
+
+def _file(word, mode): return work_dir() / "values" / mode / (" ".join(str(word).strip().lower().split()).replace("/", "_") + ".json")
+def _keep(v):
+    """A computed value is kept on this computer, apart from the dictionary files, with the day it was computed."""
+    f = _file(v.word, v.mode); f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(dict(v.to_dict(), computed_on=time.strftime("%Y-%m-%d")), allow_nan=False))
+def computed(word, mode="assoc"):
+    """The value computed earlier on this computer for a word outside the dictionary, as a dict (with `computed_on`), or None."""
+    f = _file(word, D._mode(mode)); return json.loads(f.read_text()) if f.is_file() else None
+
+class _Job:
+    """One computation at a time, followed by the screen."""
+    def __init__(self): self.lock = threading.Lock(); self.state = dict(running=False, word=None, mode=None, step="", error=None, done=False)
+    def snapshot(self):
+        with self.lock: return dict(self.state)
+    def start(self, word, mode):
+        with self.lock:
+            if self.state["running"]: return False
+            self.state = dict(running=True, word=word, mode=mode, step="starting", error=None, done=False)
+        def work():
+            try: compute(word, mode, progress=lambda t: self.state.__setitem__("step", t)); err = None
+            except Exception as e: err = str(e)
+            with self.lock: self.state.update(running=False, done=True, error=err, step="")
+        threading.Thread(target=work, daemon=True).start(); return True
+JOB = _Job()

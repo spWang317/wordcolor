@@ -67,7 +67,7 @@ def status_json():
     return _dumps({"version": D.meta()["data_version"], "data_dir": str(D.data_dir()), "human_dir": str(D.human_dir()),
                        "human": H.human_status(check_hash=True).to_dict("records"), "norms": N.norms_status().to_dict("records"),
                        "text_backend": {"ok": spacy_ok, "model": T.SPACY_MODEL, "how": "press “Download and install” in Setup, or run  wordcolor setup"},
-                       "extra_tier": {"ok": False, "note": "Words outside the dictionary and sense selection are not part of this release."},
+                       "extra_tier": {"ok": False, "note": "see /api/extra"},
                        "why_top_only": H.WHY_TOP_ONLY}).encode()
 
 def tokens_json(text, mode):
@@ -129,13 +129,25 @@ class _H(BaseHTTPRequestHandler):
             if p == "/api/setup":
                 from . import setup as S
                 return self._send(_dumps({"plan": S.plan(), "job": S.JOB.snapshot()}).encode())
+            if p == "/api/extra":
+                from . import extra as X
+                return self._send(_dumps({"capabilities": X.capabilities()}).encode())
+            if p == "/api/compute":
+                from . import extra as X; from urllib.parse import parse_qs, urlsplit
+                q = parse_qs(urlsplit(self.path).query); word = (q.get("word") or [""])[0]; mode = (q.get("mode") or ["assoc"])[0]
+                return self._send(_dumps({"job": X.JOB.snapshot(), "value": X.computed(word, mode) if word else None}).encode())
             self._send(b'{"error":"not found"}', code=404)
         except Exception as e: self._send(_dumps({"error": str(e)}).encode(), code=500)
     def do_POST(self):
         if not self._local(): return
-        if self.path not in ("/api/tokens", "/api/setup", "/api/open"): return self._send(b'{"error":"not found"}', code=404)
+        if self.path not in ("/api/tokens", "/api/setup", "/api/open", "/api/compute"): return self._send(b'{"error":"not found"}', code=404)
         req = self._body(1_000_000 if self.path == "/api/tokens" else 65_536)
         if req is None: return
+        if self.path == "/api/compute":
+            from . import extra as X
+            word = " ".join(str(req.get("word", "")).split())[:80]; mode = req.get("mode", "assoc")
+            if not word or mode not in ("assoc", "ref"): return self._send(b'{"error":"word and mode"}', code=400)
+            return self._send(_dumps({"started": X.JOB.start(word, mode)}).encode())
         if self.path == "/api/open":
             from . import setup as S
             try: return self._send(_dumps({"opened": S.open_folder(str(req.get("key")))}).encode())
