@@ -1,0 +1,206 @@
+{
+ "_note": "Reproducibility record (review V3 a8): versions, hashes, seeds. Add each item when it is fixed; never edit a past value.",
+ "lexicon_words.csv_sha256": "2a9d5fad (see work/lexicon/lexicon_log.md)",
+ "gate_labels": {
+  "all_labels.csv_sha256_16": "9adbef54874d17b2",
+  "gate_decisions.csv_sha256_16": "519c26374faf4e4b",
+  "route_codes": {
+   "data": "①∧③ determined by the labels",
+   "est_phys": "noun known, physical entity estimated",
+   "est_noun_phys": "noun and physical entity estimated"
+  },
+  "note": "labels unchanged; the route/basis column values were renamed from Korean to these codes on 2026-10-23"
+ },
+ "embedding_models_local_snapshots": {
+  "sentence-transformers/all-MiniLM-L6-v2": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+  "sentence-transformers/all-mpnet-base-v2": "e8c3b32edf5434bc2275fc9bab85f82640a19130",
+  "BAAI/bge-base-en-v1.5": "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a",
+  "BAAI/bge-large-en-v1.5": "d4aa6901d3a41ba39fb536a557fa166f842b0e09",
+  "intfloat/e5-large-v2": "f169b11e22de13617baa190a028a32f3493550b6"
+ },
+ "estimator_llm_server_snapshots": {
+  "Qwen/Qwen2.5-7B-Instruct": "a09a35458c702b33eeacc393d103063234e8bc28",
+  "Qwen/Qwen2.5-14B-Instruct": "cf98f3b3bbb457ad9e2bb7baf9a0125b6b88caa8",
+  "allenai/OLMo-2-1124-7B-Instruct": "not recorded — the server cache was removed after each run for disk space (the hub's main at the run dates, 10-19)"
+ },
+ "llama_revisions": {
+  "meta-llama/Llama-3.1-8B": "d04e592bb4f6aa9cfee91e2e20afa771667e1d4b",
+  "meta-llama/Llama-3.1-8B-Instruct": "0e9e39f249a16976918f6564b8830bc894c89659"
+ },
+ "seeds": {
+  "capture_order": 20261019,
+  "estimator": 20261019,
+  "zhang_partition": "numpy default_rng(20261019).permutation, once",
+  "gencolor_image": "int(md5('word|i')[:8], 16), guidance from the same seed"
+ },
+ "lut_merged.npz_sha256": "e6c90105bfdef2ad00ab303ffebee318952e73a6bfecb9181d1f98678f8e3f79",
+ "referent_gate": {
+  "gate_words.txt_sha256": "57f216bfb4310065f46f4948e9f4879466d5786d061614fb9746dc09f8f92c72",
+  "n": 5235,
+  "estimator_meta": "work/norms/estimate/estimator_meta.json",
+  "estimates_all.csv_sha256_16": "523574dff3c37ef7"
+ },
+ "openclip": {
+  "model": "ViT-L-14",
+  "pretrained": "laion2b_s32b_b82k",
+  "labels": [
+   "a photo of a single object",
+   "a photo of a person",
+   "a logo or a picture of text",
+   "a poster, a book cover or a magazine cover",
+   "a photo of a scene with many things",
+   "a collage of several different pictures"
+  ],
+  "labels_sha256_16": "8a11e47f394cc58d",
+  "open_clip_version": "record at run (clip_tiles.py prints it)",
+  "status": "settled 2026-10-25: label sentences unchanged; photo labels kept, graphic labels left out; check on 46 referent words among the background captures (design/review_2026-10-23_code/openclip_check/)",
+  "keep_labels": [
+   "a photo of a single object",
+   "a photo of a person",
+   "a photo of a scene with many things"
+  ],
+  "left_out_labels": [
+   "a logo or a picture of text",
+   "a poster, a book cover or a magazine cover",
+   "a collage of several different pictures"
+  ]
+ },
+ "external_downloads": {
+  "meodai_color_names": {
+   "repo": "https://github.com/meodai/color-names",
+   "commit": "1ad776db5a1339ce384608d9fe753e08a5de5abe",
+   "commit_date": "2024-01-13",
+   "rule": "last commit before 2024-03-02"
+  },
+  "zhang2016": {
+   "source": "https://colorizers.s3.us-east-2.amazonaws.com/colorization_release_v2-9b330a0b.pth + github.com/richzhang/colorization (caffe branch) resources/",
+   "sha256": {
+    "colorization_release_v2-9b330a0b.pth": "9b330a0bae53f4ded77b1e23defbf78beaa09c10ebc4c4999e8e4f4a160b93f9",
+    "pts_in_hull.npy": "b5dec01315c34f43f1c8c089e84c45ae35d1838d8e77ed0e7ca930f79ffa450e",
+    "prior_probs.npy": "19d00659c7d6f6ee47456fd2c19c86a073f7124875e3d5ab9d601864e062b56c"
+   }
+  },
+  "u2net": {
+   "repo": "https://github.com/xuebinqin/U-2-Net",
+   "commit": "ac7e1c817ecab7c7dff5ce6b1abba61cd213ff29",
+   "commit_date": "2024-01-12",
+   "weights": "saved_models/u2net/u2net.pth (README Google Drive 1ao1ovG1Qtx4b7EoskHXmi2E9rp5CHLcZ)",
+   "sha256": "10025a17f49cd3208afc342b589890e402ee63123d6f2d289a4a0903695cce58"
+  },
+  "conceptnet": {
+   "url": "https://s3.amazonaws.com/conceptnet/downloads/2019/edges/conceptnet-assertions-5.7.0.csv.gz",
+   "bytes": 497963447,
+   "sha256": "accd65fe94038584295574ddc26e1500c1919c8c4532bf771811cafd0948af7e",
+   "omcs_filter": "\"dataset\": \"/d/conceptnet/4/en\" (checked on the real file)"
+  },
+  "clip_word2color": {
+   "repo": "openai/clip-vit-large-patch14",
+   "revision": "32bd64288804d66eefd0ccbe215aa642df71cc41",
+   "note": "hub main at the Word2Color training run 10-20/21 (server ~/.cache/huggingface refs/main)"
+  },
+  "vicomte": {
+   "repo": "github.com/ChenyuHeidiZhang/VL-commonsense",
+   "commit": "6f781f9dbcbf805c6eeb93e16448b5ddf73879b1",
+   "date": "2026-10-19",
+   "file": "mine-data/distributions/color-dist.jsonl",
+   "sha256": "f0d461f932ba336fcba0318f04bdf7cffb65d59c43c5a367db9ee33fd390dd50",
+   "bytes": 152145,
+   "licence": "MIT (LICENSE in the same commit)",
+   "format": "one JSON object {subject: [12 counts]}, order black blue brown gray green orange pink purple red silver white yellow (README · mine-data/utils.py)"
+  },
+  "quasimodo": {
+   "v1.2_zip": {
+    "url": "https://www.mpi-inf.mpg.de/fileadmin/inf/d5/research/quasimodo/quasimodo-v1.2.zip",
+    "sha256": "61dc7b513e183212d2b693f9dce3232295624c1b1ef418dbd5d7339910c5e1cf",
+    "bytes": 110525594,
+    "note": "tsv has no header"
+   },
+   "v4.3_tsv": {
+    "url": "https://nextcloud.mpi-klsb.mpg.de/public.php/dav/files/Sioq6rKP8LmjMDQ/Latest/quasimodo43.tsv",
+    "sha256": "2dfa3b91765185c222d91edb83da02f4b54fb58f7a2a2622fb1b5311a6ed40c1",
+    "bytes": 989889725,
+    "header": "subject predicate object modality is_negative score sentences_source typicality saliency"
+   },
+   "version_used": "v4.3 quasimodo43.tsv, weight = typicality column"
+  },
+  "bnc": {
+   "edition": "British National Corpus, XML Edition (BNC Consortium 2007; OTA/LLDS ota:2554, http://hdl.handle.net/20.500.14106/2554)",
+   "licence": "BNC User Licence (Restricted Use, attribution) — not redistributed",
+   "local": "work/ext/bnc/BNC_XML",
+   "texts": 4049,
+   "texts_manifest_sha256": "35f2ec4239b74c95c763d5d36c16dc744a5fa15b13bb8d204661887dea3cd3f8 (sha256 of sorted per-file sha256 lines of Texts/**/*.xml)",
+   "received": "2026-10-22 (browser download)"
+  },
+  "hu2022_author_package": {
+   "what": "ColorConcept-Share: Hu et al. 2022 authors' PyTorch rebuild (code BSD-2), retrained weights, image lists, masks, ratings, 1,400 images",
+   "source": "the authors, by e-mail, 2026-10-23",
+   "path": "work/ext/hu2022/ColorConcept-Share/",
+   "manifest_sha256": "da6f6c91b4c5e6453ecf5e3b5dfd2cfa2b015052d1c037e03e297c1356d7fd44",
+   "manifest_check": "shasum -a 256 -c SHA256SUMS: all files OK (2026-10-23)",
+   "terms": "images: provided to the author only, non-commercial research on the method; no redistribution or publication of images; derived results may be published; cite Hu 2022 and Rathore 2020; delete images when research finished (data/images/TERMS.md)"
+  }
+ },
+ "lut_alternatives": {
+  "note": "sensitivity analysis only (Table 4): the main table is lut_merged.npz; a run selects one with WC_LUT=xkcd|w2c|v1",
+  "lut_xkcd.npz_sha256": "47ef2ccc29b551425f479a24fe1d4976a2d3392702ee07fc62afd42e12c3a01c",
+  "lut_w2c.npz_sha256": "e32930db65dd8bfcf99bb8e2a7f81f2001f48b89eeba6182b184719a1b8bc9d0",
+  "v1": "one-hot classifier from lut/v1_1d_constants.py (the earlier study's hue-angle / lightness thresholds; no brown)"
+ },
+ "nrc_lexicon": {
+  "file": "work/ext/nrc/NRC-color-lexicon-senselevel-v0.92.txt",
+  "sha256": "bdebe20111070de146dda3ec58e09a50af44b2591d240c188a214e095b924899",
+  "note": "NRC Colour Lexicon v0.92 (Mohammad 2011), sense level; not redistributed, path overridable with WC_NRC"
+ },
+ "lut_merged.npz_sha256_2026-10-18": "761dc88e1f77e01cb7b7ac33d1d45b65c6a268b37212502c88e93caa50b9dc9f",
+ "lut_screenshot.npz_sha256": "639e8514e5eb3fc0c1f1ac606fccc98b567bb92549f72d54dfe9d29b62dce2f0",
+ "lut_main_table_history": [
+  {
+   "date": "2026-10-18",
+   "lut_merged.npz_sha256": "761dc88e1f77e01cb7b7ac33d1d45b65c6a268b37212502c88e93caa50b9dc9f",
+   "screenshot_background": "pilot 280 NRC-stratified words (pilot/shots_light)"
+  },
+  {
+   "date": "2026-10-25",
+   "lut_merged.npz_sha256": "e6c90105bfdef2ad00ab303ffebee318952e73a6bfecb9181d1f98678f8e3f79",
+   "lut_screenshot.npz_sha256": "639e8514e5eb3fc0c1f1ac606fccc98b567bb92549f72d54dfe9d29b62dce2f0",
+   "screenshot_background": "main capture, capture-order words 1,001–1,280 (work/image/shots_bg280, 280 pages, 346,256,141 tile pixels)"
+  }
+ ],
+ "llm_method_revisions": {
+  "recorded": "2026-10-25 from out_<family>/pins.json after the server chain (Zhang, Mukherjee, senses: instruct; Paik: base)",
+  "Qwen/Qwen2.5-7B-Instruct": "a09a35458c702b33eeacc393d103063234e8bc28",
+  "Qwen/Qwen2.5-7B": "d149729398750b98c0af14eb82c78cfe92750796",
+  "allenai/OLMo-2-1124-7B-Instruct": "470b1fba1ae01581f270116362ee4aa1b97f4c84",
+  "allenai/OLMo-2-1124-7B": "7df9a82518afdecae4e8c026b27adccc8c1f0032",
+  "meta-llama/Llama-3.1-8B-Instruct": "0e9e39f249a16976918f6564b8830bc894c89659",
+  "meta-llama/Llama-3.1-8B": "d04e592bb4f6aa9cfee91e2e20afa771667e1d4b"
+ },
+ "image_method_revisions": {
+  "recorded": "2026-11-08 from the server cache (refs/main = the only snapshot) after GenColor finished 5,300/5,300; re-download with huggingface-cli download <repo> --revision <sha>",
+  "stabilityai/stable-diffusion-3-medium-diffusers": "ea42f8cef0f178587cf766dc8129abd379c90671",
+  "IDEA-Research/grounding-dino-tiny": "a2bb814dd30d776dcf7e30523b00659f4f141c71",
+  "facebook/sam-vit-huge": "87aecf0df4ce6b30cd7de76e87673c49644bdf67"
+ },
+ "external_method_sources": {
+  "recorded": "2026-11-08 from the local copies used by the runs: git HEAD where the copy is a clone, sha256 of the files read otherwise",
+  "comp-syn": {
+   "commit": "3d0a77405ed79cefa70865ddfdbf9f250f2bee9c"
+  },
+  "ColourCategorisation (Parraga)": {
+   "commit": "51de4592196d8bf9b7934163962dc2ef15887294"
+  },
+  "Rathore": {
+   "commit": "3eeea02360150a5cb64e57a9ccb9c97548e8803a"
+  },
+  "c3": {
+   "file_sha256": {
+    "c3_data.json": "d1ad874fe7f57641ba2ecfd314c677d8bff617103c36723f5a2c5b4894e0af98"
+   }
+  },
+  "gpt-cca": {
+   "file_sha256": {
+    "experiments/data/uw58.json": "4cd59937c0a6aadbfcb0f7e987b3c93a4b0249da1585341488ce9dab6521b63f"
+   }
+  }
+ }
+}

@@ -2,14 +2,39 @@
 .venv/
 .wordcolor-env/
 .wordcolor-tools/
-# the dictionary files come from the archive, human data and norms from their publishers
-data/
-# built by build_site.py
-site/
-release/
 .wordcolor-wn/
-build/
+# the dictionary files come from the archive, human data and norms from their publishers
+/data/
+# built by build_site.py and build_release.py
+/site/
+/release/
+/build/
 *.egg-info/
 __pycache__/
 .pytest_cache/
 .DS_Store
+# pipeline: materials you fetch yourself and files rebuilt from them (see pipeline/RUN.md)
+/pipeline/work/ext/*/*
+!/pipeline/work/ext/README.md
+!/pipeline/work/ext/sutton2016/parse_sutton.py
+!/pipeline/work/ext/jonauskaite2020/parse_jonauskaite.py
+!/pipeline/work/ext/coda/split_coda.py
+!/pipeline/work/ext/coda/coda_split.csv
+!/pipeline/work/ext/splits/split_sutton_nrc.py
+!/pipeline/work/ext/splits/split_log.md
+!/pipeline/work/ext/roget1911/roget_coverage.py
+!/pipeline/work/ext/text2colors/pat_original/
+!/pipeline/work/ext/text2colors/pat_cyberagent/
+/pipeline/work/pilot/keha_counts.csv
+/pipeline/work/pilot/ext/
+/pipeline/work/lut/data/lut_w2c.npz
+/pipeline/work/lut/ext/
+/pipeline/work/llm/sense_items*.csv
+/pipeline/work/llm/sense/
+/pipeline/work/llm/sense_fit/
+/pipeline/work/senses/
+/pipeline/work/studies*/
+/pipeline/work/merged*/
+/pipeline/work/ref_inputs/
+/pipeline/work/score_input/
+*.log

@@ -120,6 +120,13 @@ installed module. The page makes no request to any other site.
   the values. Third-party code and models that the pipeline uses keep their own licences.
 - **Typefaces of the screen:** Fraunces and IBM Plex, SIL Open Font License (`wordcolor/web/fonts/`).
 
+## Reproducing the dictionary
+`pipeline/` holds the code that produced the values, in the layout it was run in. `pipeline/RUN.md` gives three levels:
+rebuilding the dictionary from the per-method values and checking it against the released files (minutes, on a laptop:
+`python pipeline/work/merge/rebuild_dictionary.py --studies <per-method values> --released <dictionary files>`),
+recomputing the paper's tables once you have fetched the human data, and rerunning every method from its materials.
+`MATERIALS.md` lists what has to be fetched and from where.
+
 ## For the maintainer
 - `build_data.py` writes `data/` from the merged values (`work/merged_main`, `work/studies`); it imports the merging code
   and changes nothing. `data/` is not in the code repository. The bundle for the archive is written by `build_release.py`, which copies a

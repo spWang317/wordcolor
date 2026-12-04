@@ -1,0 +1,21 @@
+# prepare_xkcd log (generated)
+
+- sessions (all): 152,401
+- excluded: language not English (incl. missing): 40,316
+- excluded: colour-blind reported: 4,178
+- excluded: spam score > 0.5 or missing: 5,964
+- excluded: sex (ychrom) missing: 1,514
+- sessions kept: 100,429
+- user_keys kept: 100,429
+- answers (all): 3,408,036
+- answers in kept sessions: 2,426,710
+- excluded answers: empty or non-letter characters: 32,737
+- A1: answers by name kind: {'basic': 365884, 'single_word_other': 217512, 'other_phrase': 179854, 'modifier_basic': 135210, 'multi_basic_or_ish': 63099}
+- A2: answers by name kind: {'basic': 181338, 'single_word_other': 108530, 'other_phrase': 90180, 'modifier_basic': 67418, 'multi_basic_or_ish': 31861}
+- B1: answers by name kind: {'basic': 181293, 'single_word_other': 107760, 'other_phrase': 89221, 'modifier_basic': 65951, 'multi_basic_or_ish': 30951}
+- B2: answers by name kind: {'basic': 181436, 'single_word_other': 108541, 'other_phrase': 89060, 'modifier_basic': 67451, 'multi_basic_or_ish': 31423}
+- synonym candidates (single word, >= 20 sessions in A1): 418
+- excluded: typo: 101
+- excluded: unstable (bootstrap SE > 0.05): 0
+- synonyms included: 317
+- screenshot queries: 64

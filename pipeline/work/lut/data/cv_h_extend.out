@@ -1,0 +1,34 @@
+- answers in kept sessions (all parts): 2,393,973; participants: 100,414
+- answers used: 1,716,781 (basic or modifier+basic 1,245,981; synonym 470,800)
+{'fold': 0, 'h': 1, 'logloss': np.float64(0.7623212195126345)}
+{'fold': 0, 'h': 1.5, 'logloss': np.float64(0.7613478179147768)}
+{'fold': 0, 'h': 2, 'logloss': np.float64(0.7600754683330175)}
+{'fold': 0, 'h': 3, 'logloss': np.float64(0.7608171109792616)}
+{'fold': 0, 'h': 4, 'logloss': np.float64(0.7639264230863012)}
+{'fold': 0, 'h': 6, 'logloss': np.float64(0.7761683765829732)}
+{'fold': 1, 'h': 1, 'logloss': np.float64(0.7655978080192973)}
+{'fold': 1, 'h': 1.5, 'logloss': np.float64(0.764449117657288)}
+{'fold': 1, 'h': 2, 'logloss': np.float64(0.7632407039859718)}
+{'fold': 1, 'h': 3, 'logloss': np.float64(0.7640907553084769)}
+{'fold': 1, 'h': 4, 'logloss': np.float64(0.7673009898401232)}
+{'fold': 1, 'h': 6, 'logloss': np.float64(0.7796929150258327)}
+{'fold': 2, 'h': 1, 'logloss': np.float64(0.7616361567493256)}
+{'fold': 2, 'h': 1.5, 'logloss': np.float64(0.760707252193999)}
+{'fold': 2, 'h': 2, 'logloss': np.float64(0.7595018247214295)}
+{'fold': 2, 'h': 3, 'logloss': np.float64(0.7603268979774546)}
+{'fold': 2, 'h': 4, 'logloss': np.float64(0.7635142967709502)}
+{'fold': 2, 'h': 6, 'logloss': np.float64(0.7758709887972319)}
+{'fold': 3, 'h': 1, 'logloss': np.float64(0.7591908849591493)}
+{'fold': 3, 'h': 1.5, 'logloss': np.float64(0.7581640725163381)}
+{'fold': 3, 'h': 2, 'logloss': np.float64(0.7568580478765781)}
+{'fold': 3, 'h': 3, 'logloss': np.float64(0.7575808312567938)}
+{'fold': 3, 'h': 4, 'logloss': np.float64(0.7607217929096313)}
+{'fold': 3, 'h': 6, 'logloss': np.float64(0.7731007952323072)}
+{'fold': 4, 'h': 1, 'logloss': np.float64(0.7656313531406538)}
+{'fold': 4, 'h': 1.5, 'logloss': np.float64(0.7647235204922749)}
+{'fold': 4, 'h': 2, 'logloss': np.float64(0.7633431690885656)}
+{'fold': 4, 'h': 3, 'logloss': np.float64(0.763979292257664)}
+{'fold': 4, 'h': 4, 'logloss': np.float64(0.7670589468169959)}
+{'fold': 4, 'h': 6, 'logloss': np.float64(0.779267150355901)}
+- CV log loss by h (mean ± sd over 5 folds): h=1.0: 0.7629 ± 0.0028; h=1.5: 0.7619 ± 0.0027; h=2.0: 0.7606 ± 0.0027; h=3.0: 0.7614 ± 0.0027; h=4.0: 0.7645 ± 0.0027; h=6.0: 0.7768 ± 0.0027
+- chosen h = 2
