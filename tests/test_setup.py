@@ -16,7 +16,7 @@ def web(tmp_path):
     srv.shutdown()
 
 def test_plan_rows():
-    rows = S.plan(); assert [r["key"] for r in rows] == ["packages", "model", "wordnet", *SETS, "norm_concreteness", "norm_zipf", "norm_sensorimotor"]
+    rows = S.plan(); assert [r["key"] for r in rows] == ["packages", "model", "stopwords", "wordnet", *SETS, "norm_concreteness", "norm_zipf", "norm_sensorimotor"]
     assert {r["key"] for r in rows if not r["auto"]} == {"coda", "jonauskaite", "sutton", "nrc", "swow"}   # CoDa comes with the dictionary
     assert all(r["state"] in ("present", "missing") and r["into"] for r in rows)
     assert all(set(S.SOURCES[k]) == set(SETS[k]["files"]) for k in S.SOURCES)
@@ -134,3 +134,20 @@ def test_file_is_taken_out_of_an_archive(tmp_path):
         z.writestr("readme.txt", "x"); z.writestr("__MACOSX/._lex.txt", "junk"); z.writestr("NRC/other.txt", "not it"); z.writestr("NRC/renamed by publisher.txt", body)
     assert D.adopt(d, {"lexicon.txt": sha}) == [("NRC-download.zip", "lexicon.txt")] and (d / "lexicon.txt").read_bytes() == body
     assert (d / "NRC-download.zip").exists() and not list(d.glob("*.part"))          # the archive is left as it was
+
+def test_function_word_list_is_fetched_not_bundled(web, tmp_path, monkeypatch):
+    """the list is not among the dictionary files; setup fetches it and keeps it only if it is the expected list"""
+    import zipfile
+    from wordcolor import text as T
+    assert "stopwords.txt" not in D.FILES and not (D.data_dir() / "stopwords.txt").exists()
+    root, url = web; real = D.stopwords_file().read_text(); dest = tmp_path / "fetched" / "list.txt"
+    monkeypatch.setattr(D, "stopwords_file", lambda: dest); D.stopwords.cache_clear()
+    with pytest.raises(D.DataMissing): D.stopwords()
+    with pytest.raises(T.TextBackendMissing): T.classify("The sky is blue.", nlp=lambda t: [])
+    with zipfile.ZipFile(root / "wrong.zip", "w") as z: z.writestr("stopwords/english", "the\na\n")
+    monkeypatch.setattr(S, "STOPWORDS_URL", url + "/wrong.zip"); S.run({"stopwords"}, wait=True)
+    assert "stopwords" in S.JOB.snapshot()["errors"] and not dest.exists()
+    with zipfile.ZipFile(root / "right.zip", "w") as z: z.writestr("stopwords/english", "\n".join(reversed(real.split())) + "\n")   # the publisher's own order
+    monkeypatch.setattr(S, "STOPWORDS_URL", url + "/right.zip"); S.run({"stopwords"}, wait=True)
+    assert not S.JOB.snapshot()["errors"] and dest.read_text() == real and "the" in D.stopwords()
+    D.stopwords.cache_clear()

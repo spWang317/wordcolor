@@ -63,7 +63,7 @@ def human_json(bundled_only=False):
 def status_json():
     from . import human as H, norms as N, text as T
     import importlib.util
-    importlib.invalidate_caches(); spacy_ok = importlib.util.find_spec("spacy") is not None and importlib.util.find_spec(T.SPACY_MODEL) is not None
+    importlib.invalidate_caches(); spacy_ok = D.file_state(D.stopwords_file().parent, D.stopwords_file().name, D.STOPWORDS_SHA256) == "present" and importlib.util.find_spec("spacy") is not None and importlib.util.find_spec(T.SPACY_MODEL) is not None
     return _dumps({"version": D.meta()["data_version"], "data_dir": str(D.data_dir()), "human_dir": str(D.human_dir()),
                        "human": H.human_status(check_hash=True).to_dict("records"), "norms": N.norms_status().to_dict("records"),
                        "text_backend": {"ok": spacy_ok, "model": T.SPACY_MODEL, "how": "press “Download and install” in Setup, or run  wordcolor setup"},

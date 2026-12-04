@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 import pandas as pd
 
-FILES = ["values_assoc.parquet", "values_ref.parquet", "methods_assoc.parquet", "methods_ref.parquet", "meta.json", "stopwords.txt", "lut_merged.npz", "colour_names.csv"]
+FILES = ["values_assoc.parquet", "values_ref.parquet", "methods_assoc.parquet", "methods_ref.parquet", "meta.json", "lut_merged.npz", "colour_names.csv"]
 
 def data_dir():
     """WORDCOLOR_DATA if set; else a `data` folder beside the package (source checkout); else ~/.wordcolor/data."""
@@ -99,6 +99,9 @@ def in_wordnet_thread(fn, *a, **k):
     if threading.current_thread().name.startswith("wordcolor-wn"): return fn(*a, **k)
     return _WN[0].submit(fn, *a, **k).result()
 
+STOPWORDS_SHA256 = "5cb3b9dd23c8f9dac2e8ad1bb653c21d2bbaf7bef8790ca4286c54b0398ab3a8"   # the sorted English list, one word per line
+def stopwords_file(): return data_dir() / "fetched" / "nltk_stopwords_english.txt"
+
 class DataMissing(RuntimeError): pass
 
 @lru_cache(None)
@@ -125,7 +128,14 @@ def values(mode): return pd.read_parquet(check() / f"values_{_mode(mode)}.parque
 def method_values(mode): return pd.read_parquet(check() / f"methods_{_mode(mode)}.parquet").set_index("word")
 
 @lru_cache(None)
-def stopwords(): return frozenset((check() / "stopwords.txt").read_text().split())
+def stopwords():
+    """The function words left out of a text: the English stop-word list of NLTK. Its publisher states no licence for it,
+    so it is not distributed with the dictionary; the Setup step fetches it (it must be the list the dictionary was
+    built with)."""
+    f = stopwords_file()
+    if not f.exists() or sha256_of(f) != STOPWORDS_SHA256:
+        raise DataMissing("The function-word list (NLTK stop words) is not installed. Press “Download and install” in the Setup panel, or run  wordcolor setup")
+    return frozenset(f.read_text().split())
 
 def _mode(mode):
     m = {"assoc": "assoc", "association": "assoc", "ref": "ref", "referent": "ref"}.get(str(mode).lower())

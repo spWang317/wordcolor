@@ -5,7 +5,7 @@ Reads   work/merged_main/values_main_<mode>.parquet, merge_log.json, work/studie
 Writes  data/values_<mode>.parquet   word, order, n_groups, S, U, z_<group>, m_<colour>, g_<group>_<colour> (+ basis, referent)
         data/methods_<mode>.parquet  word, r_<method>_<colour>: each method's value before the final normalisation
                                      (baseline removed, divided by m0; mean over the method's models). NaN = no value
-        data/meta.json, data/stopwords.txt, data/lut_merged.npz, data/colour_names.csv, data/human/coda/ (CoDa, Apache-2.0),
+        data/meta.json, data/lut_merged.npz, data/colour_names.csv, data/human/coda/ (CoDa, Apache-2.0),
         data/MANIFEST.sha256
 Checks  group mean of the method values equals the stored group values; the stored rows equal merged_main.
 Run     python3 build_data.py"""
@@ -73,10 +73,8 @@ for f in ["default_train.jsonl", "default_validation.jsonl", "default_test.jsonl
     "The module converts these files on the user's computer (object names are linked to dictionary words; ratings are\n"
     "turned into shares over the 11 colours). The public page shows the converted values.\n")
 
-from nltk.corpus import stopwords
-(OUT / "stopwords.txt").write_text("\n".join(sorted(stopwords.words("english"))) + "\n")
 meta["built"] = pd.Timestamp.now().strftime("%Y-%m-%d"); meta["data_version"] = "0.1.0.dev"
 (OUT / "meta.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False))
-names = ["values_assoc.parquet", "values_ref.parquet", "methods_assoc.parquet", "methods_ref.parquet", "meta.json", "stopwords.txt", "lut_merged.npz", "colour_names.csv"]
+names = ["values_assoc.parquet", "values_ref.parquet", "methods_assoc.parquet", "methods_ref.parquet", "meta.json", "lut_merged.npz", "colour_names.csv"]
 (OUT / "MANIFEST.sha256").write_text("".join(f"{sha(OUT / n)}  {n}\n" for n in names))
 for n in names: print(f"{(OUT / n).stat().st_size / 1e6:6.1f} MB  {n}")

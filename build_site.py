@@ -4,7 +4,8 @@
 
 The folder holds the screen and the dictionary values in the form the screen reads. Of the human data only CoDa
 (Apache-2.0, distributed with the dictionary) is included; nothing from the user's human-data folder is copied.
-On this page the Text tab matches words as written; sentences, base forms and parts of speech need the installed module."""
+The page shows the Word tab only: analysing a text needs the function-word list and the language analyser, which the
+installed module fetches from their publishers."""
 import argparse, hashlib, json, shutil
 from pathlib import Path
 from wordcolor import server as S
@@ -13,9 +14,10 @@ HERE = Path(__file__).resolve().parent
 
 def main(out):
     out = Path(out); out.mkdir(parents=True, exist_ok=True)
+    (out / "text.json").unlink(missing_ok=True)                   # a file of an earlier build; the page no longer has a Text tab
     shutil.copyfile(S.WEB / "index.html", out / "index.html")
     files = {"core.json": S.core_json(), "methods_assoc.json": S.methods_json("assoc"), "methods_ref.json": S.methods_json("ref"),
-             "text.json": S.text_json(), "human.json": S.human_json(bundled_only=True)}
+             "human.json": S.human_json(bundled_only=True)}          # no text.json: the page has the Word tab only
     for n, b in files.items(): (out / n).write_bytes(b)
     assert set(json.loads(files["human.json"])["dist"]) <= {"coda"} and not json.loads(files["human.json"])["top"], "only CoDa may be on the public page"
     for n in ("LICENSE-DATA", "ATTRIBUTION.md"): shutil.copyfile(HERE / n, out / n)

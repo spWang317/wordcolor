@@ -91,3 +91,13 @@ def test_screen_counts_equal_text_profile(srv, monkeypatch):
                 content += 1
                 if kind == "w" and word in idx and (strength[idx[word]] or 0) > 0: used += 1
         p = wc.text_profile(text, mode); assert (content, used) == (p.n_content, p.n_counted), mode
+
+def test_page_script_parses():
+    """the page is one script; a slip in it (an inline comment swallowing the rest of a line) stops the whole page"""
+    import shutil, subprocess, tempfile
+    from wordcolor.server import WEB
+    node = shutil.which("node")
+    if not node: pytest.skip("node is not installed")
+    js = (WEB / "index.html").read_text().split("<script>")[1].split("</script>")[0]
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f: f.write(js)
+    r = subprocess.run([node, "--check", f.name], capture_output=True, text=True); assert r.returncode == 0, r.stderr[-400:]

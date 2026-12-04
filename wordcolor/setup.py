@@ -16,6 +16,7 @@ PACKAGES = [("spacy", "spacy>=3.8,<3.9"), ("spacy_curated_transformers", "spacy-
             ("scipy", "scipy>=1.10"), ("openpyxl", "openpyxl>=3.1"), ("fitz", "pymupdf>=1.23"), ("matplotlib", "matplotlib>=3.7")]
 MODEL, MODEL_FALLBACK, MODEL_BYTES = "en_core_web_trf", "3.8.0", 457_000_000
 WORDNET, WORDNET_BYTES = "oewn:2024", 13_000_000
+STOPWORDS_URL, STOPWORDS_BYTES = "https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/stopwords.zip", 37_733
 SOURCES = {  # human data with a direct download at the publisher: file → (address, bytes)
  "gptcca": {f: (f"https://raw.githubusercontent.com/SchlossVRL/gpt-cca/main/data/{f}", n) for f, n in
             [("UW71coordinates_long.csv", 7441), ("uw71_all_concept_ratings.csv", 85272), ("uw71_set1_redo_raw.csv", 14602741),
@@ -54,6 +55,9 @@ def plan():
             state="present" if not miss else "missing", detail=", ".join(re.split(r"[<>=]", m)[0] for m in miss), into="this Python environment"),
         row(key="model", section="module", label=f"spaCy model {MODEL}", why="text analysis (sentences, base forms, parts of speech)", bytes=MODEL_BYTES, est_s=40,
             state="present" if _has(MODEL) else "missing", into="this Python environment"),
+        row(key="stopwords", section="module", label="Function-word list (NLTK stop words)", why="text analysis: the words left out of a text", bytes=STOPWORDS_BYTES, est_s=1,
+            state=D.file_state(D.stopwords_file().parent, D.stopwords_file().name, D.STOPWORDS_SHA256), link="https://github.com/nltk/nltk_data",
+            terms="no licence stated by its publisher; fetched from it, not distributed with the dictionary", into=str(D.stopwords_file().parent)),
         row(key="wordnet", section="module", label=f"Open English WordNet ({WORDNET})", why="linking the names in human data to dictionary words", bytes=WORDNET_BYTES, est_s=90,
             state="present" if _wordnet_ok() else "missing", into="the wn data folder"),
     ]
@@ -197,6 +201,17 @@ def _do_wordnet():
             if self.kwargs.get("unit") in (" bytes", "bytes", "B"): JOB.total = max(JOB.total, int(self.kwargs.get("total") or 0)); JOB.add(n)
             else: JOB.phase = "installing"
     JOB.phase = "downloading"; JOB.total = 0; D.in_wordnet_thread(wn.download, WORDNET, progress_handler=P)
+def _do_stopwords():
+    import tempfile, zipfile; from pathlib import Path
+    JOB.phase = "downloading"; JOB.total = STOPWORDS_BYTES; dest = D.stopwords_file()
+    if D.file_state(dest.parent, dest.name, D.STOPWORDS_SHA256) == "different": _aside(dest)
+    with tempfile.TemporaryDirectory() as t:
+        z = Path(t) / "stopwords.zip"; _fetch(STOPWORDS_URL, z)
+        with zipfile.ZipFile(z) as zf: text = "\n".join(sorted(zf.read("stopwords/english").decode().split())) + "\n"
+    if hashlib.sha256(text.encode()).hexdigest() != D.STOPWORDS_SHA256:
+        raise RuntimeError("the function-word list at its publisher is not the list the dictionary was built with; nothing was kept.")
+    dest.parent.mkdir(parents=True, exist_ok=True); dest.write_text(text); D.stopwords.cache_clear() if hasattr(D.stopwords, "cache_clear") else None
+
 def _aside(f):
     """A file with other content under the expected name is not deleted: it is moved to <name>.different."""
     if not f.exists(): return
@@ -238,7 +253,7 @@ def run(keys=None, wait=True):
     def work():
         for i, it in enumerate(todo):
             with JOB.lock: JOB.i = i; JOB.done = 0; JOB.total = it["bytes"] or 0; JOB._marks = []; JOB.phase = "starting"; JOB.t_item = time.time()
-            try: {"packages": _do_packages, "model": _do_model, "wordnet": _do_wordnet}.get(it["key"], lambda: _do_norm(it["key"][5:]) if it["key"].startswith("norm_") else _do_human(it["key"]))()
+            try: {"packages": _do_packages, "model": _do_model, "stopwords": _do_stopwords, "wordnet": _do_wordnet}.get(it["key"], lambda: _do_norm(it["key"][5:]) if it["key"].startswith("norm_") else _do_human(it["key"]))()
             except Exception as e:
                 msg = str(e) + (f" You can also get it from {it['link']} and put it in {it['into']}." if it.get("link") else "")
                 JOB.errors[it["key"]] = msg; JOB.log.append(f"{it['label']}: {msg}")

@@ -71,7 +71,7 @@ def test_statuses_and_spelling():
 
 def test_data_files_are_hash_checked(tmp_path, monkeypatch):
     import shutil
-    for f in D.FILES + ["MANIFEST.sha256"]: shutil.copy(D.data_dir() / f, tmp_path / f) if f in ("meta.json", "stopwords.txt", "MANIFEST.sha256", "colour_names.csv") else os.symlink(D.data_dir() / f, tmp_path / f)
-    (tmp_path / "stopwords.txt").write_text("changed\n"); monkeypatch.setenv("WORDCOLOR_DATA", str(tmp_path)); D.check.cache_clear()
+    for f in D.FILES + ["MANIFEST.sha256"]: shutil.copy(D.data_dir() / f, tmp_path / f) if f in ("meta.json", "MANIFEST.sha256", "colour_names.csv") else os.symlink(D.data_dir() / f, tmp_path / f)
+    (tmp_path / "colour_names.csv").write_text("changed\n"); monkeypatch.setenv("WORDCOLOR_DATA", str(tmp_path)); D.check.cache_clear()
     with pytest.raises(D.DataMissing): D.check()
     monkeypatch.delenv("WORDCOLOR_DATA"); D.check.cache_clear(); D.check()

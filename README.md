@@ -20,7 +20,7 @@ Command line: `wordcolor` (the screen) · `wordcolor setup` · `wordcolor doctor
 
 ## Two ways to use it
 1. **The public page** — nothing to install: open the link and look words up (all values, the three groups, the method
-   values, CoDa as human data) or paste a text. On that page a text is matched word by word as written.
+   values, CoDa as human data).
 2. **On your own computer** — everything: text analysis with base forms and parts of speech, leaving methods out, tables
    for many words, the other human data sets. Download the release bundle, unpack it and double-click
    **Start Word Colour.command** (macOS, Linux) or **Start Word Colour.bat** (Windows). The first start prepares a private
@@ -53,7 +53,9 @@ happens when methods are left out); `no_signal` (computed, no colour above the b
 `no_human_data`. Nothing is put in the place of a missing value.
 
 ## Text
-`text_profile` uses spaCy (`en_core_web_trf`) for sentences, lemmas and parts of speech. Stop words (NLTK list), numbers
+`text_profile` uses spaCy (`en_core_web_trf`) for sentences, lemmas and parts of speech, and the English stop-word list of
+NLTK for the function words; both are fetched by the Setup step (the list's publisher states no licence for it, so it is
+not distributed with the dictionary). Stop words, numbers
 and punctuation are left out; a name is left out only if it is not a dictionary word. Each word's value *before* the final
 normalisation is added once per occurrence, so weakly coloured words add little. In referent mode only nouns with a
 referent value take part. The result reports the words outside the dictionary and the share covered.
@@ -103,8 +105,7 @@ checked against `MANIFEST.sha256`.
 
 ## Public page (no installation)
 `python build_site.py` writes `site/`: the same screen as plain files for any static host. It holds the dictionary values and,
-of the human data, CoDa only. On that page the Text tab matches words as written; base forms and parts of speech need the
-installed module. The page makes no request to any other site.
+of the human data, CoDa only. That page has the Word tab; analysing a text is done by the installed module. The page makes no request to any other site.
 
 ## Licence and attribution
 - **Values:** CC BY-NC 4.0 (non-commercial) — `LICENSE-DATA`. They are non-commercial because some materials they were

@@ -54,8 +54,10 @@ Check: the sha256 values under the gate keys of `design/spec/frozen.json`; the g
 ## 5. Colour lookup table
 `lut/data/lut_merged.npz` (the table every method is read through), `lut_xkcd.npz` and `lut_screenshot.npz` are in the
 repository; `lut/frozen.py` refuses to run with a table whose sha256 is not the one in `design/spec/frozen.json`.
-- The xkcd version from the survey dump: build the SQLite file `lut/ext/xkcd.db` from the dump, then
-  `python lut/prepare_xkcd.py` and `python lut/build_lut_xkcd_all.py`; compare `lut_xkcd.npz`.
+- The xkcd version from the survey dump: unpack `colorsurvey.tar.gz` (see MATERIALS) into `lut/ext/` and build the
+  database with `sqlite3 lut/ext/xkcd.db < lut/ext/mainsurvey_sqldump.txt` (sha256 of the result with SQLite 3.39:
+  `734b0198b2b7cc19…`; it holds 152,401 users, 3,408,036 answers and 183,428 names). Then `python lut/prepare_xkcd.py`
+  and `python lut/build_lut_xkcd_all.py`; compare `lut_xkcd.npz`.
 - The screenshot version was built from captured result pages of the colour names and cannot be rebuilt without them.
 - The merged table: put the `w2c` table (see MATERIALS) at `pilot/ext/w2c.mat`. **Copy the `lut/` folder to a temporary
   place and run `python build_lut_ensemble.py` there** — the script rewrites `lut_merged.npz` — then compare the new file's

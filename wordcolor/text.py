@@ -69,7 +69,10 @@ def tokenize(text, nlp=None, model=None):
 def classify(text, mode="assoc", nlp=None, model=None):
     """tokens with the dictionary word each stands for and what happens to it (rules 2 and 3):
     punctuation · number · stop_word · name · out_of_dictionary · not_a_noun · no_referent_value · content"""
-    mode = D._mode(mode); tok = tokenize(text, nlp, model); stop = D.stopwords(); lex = D.values("assoc").index; ref = D.values("ref").index
+    mode = D._mode(mode); tok = tokenize(text, nlp, model)
+    try: stop = D.stopwords()
+    except D.DataMissing as e: raise TextBackendMissing(str(e)) from e
+    lex = D.values("assoc").index; ref = D.values("ref").index
     word, status = [], []
     for t in tok.itertuples(index=False):
         low = t.text.lower(); w = None

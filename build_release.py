@@ -12,7 +12,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent; DATA = HERE / "data"
 VALUES = ["values_assoc.parquet", "values_ref.parquet", "methods_assoc.parquet", "methods_ref.parquet", "meta.json",
-          "stopwords.txt", "lut_merged.npz", "colour_names.csv"]
+          "lut_merged.npz", "colour_names.csv"]
 CODA = ["default_train.jsonl", "default_validation.jsonl", "default_test.jsonl", "annotations.jsonl", "LICENSE", "NOTICE"]
 DOCS = ["LICENSE-DATA", "ATTRIBUTION.md"]
 

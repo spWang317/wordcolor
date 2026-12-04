@@ -20,7 +20,7 @@ that are our own is ignored by git.
 | Roget's Thesaurus 1911 (Project Gutenberg #10681) | `ext/roget1911/pg10681.txt` |
 | NodeBox colour word lists | `ext/nodebox/context/` |
 | ConceptNet 5.7 assertions | the path given to `text/havasi.py` (its docstring) |
-| xkcd colour survey dump | `lut/ext/xkcd.db` (SQLite) |
+| xkcd colour survey dump (`colorsurvey.tar.gz`) | `lut/ext/mainsurvey_sqldump.txt`, then `sqlite3 lut/ext/xkcd.db < lut/ext/mainsurvey_sqldump.txt` |
 | w2c table (van de Weijer et al.) | `pilot/ext/w2c.mat` |
 | c3 | `ext/c3/c3_data.json` |
 | comp-syn | `ext/compsyn/comp-syn/` |
