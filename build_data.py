@@ -29,12 +29,17 @@ for mode in ("assoc", "ref"):
         g, study = f.stem.split("__")[:2]; meta["sources"][f"studies/{mode}/{f.name}"] = sha(f)
         units.setdefault((g, study), []).append((f.stem, pd.read_parquet(f).set_index("word")[C11].astype(float)))
     words = sorted(set().union(*[set(q.index) for qs in units.values() for _, q in qs]))
-    order = MG.baseline_order(mode, set(words)); R = {}
+    order = MG.baseline_order(mode, set(words)); R = {}; UNITS = {}
     for (g, s), qs in units.items():                                                   # the same steps as merge.merge
         rs = []
         for name, q in qs:
             r, lg = MG.unit_residual(q.reindex(words), order, "main"); rs.append(r)
             assert abs(lg["m0"] - LOG[f"main_{mode}"][name]["m0"]) < 1e-12, name
+            # the unit's baseline B at full precision (the merge log rounds it) and its scale m0: what a word computed
+            # later needs to be put on the same scale as the dictionary's words
+            B = q.reindex(words).loc[MG.baseline_words(q.reindex(words), order)].to_numpy(float).mean(0)
+            assert np.allclose(B.round(5), lg["B"], atol=1e-12) and np.allclose(r.loc[words[:50]].to_numpy(float), ((q.reindex(words).loc[words[:50]] - B).clip(lower=0) / lg["m0"]).to_numpy(float), equal_nan=True, rtol=0, atol=0)
+            UNITS[name] = dict(group=g, study=s, B=B.tolist(), m0=lg["m0"])
         R[(g, s)] = pd.concat(rs).groupby(level=0).mean().reindex(words)
     keep = V.word.tolist(); assert set(keep) <= set(words)
     M = pd.concat([pd.DataFrame({"word": keep})] + [r.loc[keep, C11].set_axis([f"r_{s}_{c}" for c in C11], axis=1).reset_index(drop=True)
@@ -50,7 +55,7 @@ for mode in ("assoc", "ref"):
         assert D.basis.notna().all() and gate.gate.reindex(D.word).astype(str).eq("True").all()
     D.to_parquet(OUT / f"values_{mode}.parquet", index=False); M.to_parquet(OUT / f"methods_{mode}.parquet", index=False)
     meta["modes"][mode] = dict(n_words=len(D), methods={s: g for (g, s) in R}, models={s: [n.split("__")[2] for n, _ in qs if n.count("__") == 2] for (g, s), qs in units.items()},
-                               S_baseline=LOG[f"main_{mode}"]["_S"])
+                               S_baseline=LOG[f"main_{mode}"]["_S"], units=UNITS)
     print(mode, D.shape, M.shape, "methods", len(R))
 
 # files the human-data converters need: the colour-naming lookup table (gpt-cca patches), the colour-name list

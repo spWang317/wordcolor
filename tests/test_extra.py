@@ -1,0 +1,60 @@
+"""Words outside the dictionary: the pipeline's methods run for the word asked for, and the result is put on the
+dictionary's scale. The checks use dictionary words as if they were new: the answer must be the dictionary's."""
+import os
+import numpy as np, pandas as pd, pytest
+import wordcolor as wc
+from wordcolor import data as D, extra as X
+from wordcolor.core import COLOURS as C
+
+def test_baselines_recorded_with_the_dictionary_give_the_stored_method_values(work):
+    """q − B, clipped, / m0 with the recorded B and m0 = the method values the dictionary holds (every unit, both modes)"""
+    for mode in ("assoc", "ref"):
+        R = D.method_values(mode); units = D.meta()["modes"][mode]["units"]; words = list(R.index[:400]) + list(R.index[-400:])
+        by_study = {}
+        for name, u in units.items():
+            q = pd.read_parquet(work / f"studies/{mode}/{name}.parquet").set_index("word")[C].astype(float).reindex(words)
+            r = np.stack([np.full(11, np.nan) if not np.isfinite(q.loc[w]).all() else X.residual(mode, name, q.loc[w].to_numpy()) for w in words])
+            by_study.setdefault(u["study"], []).append(r)
+        for s, rs in by_study.items():
+            A = np.stack(rs); has = np.isfinite(A).all(2); k = has.sum(0)
+            got = np.where(k[:, None] > 0, np.where(has[..., None], A, 0).sum(0) / np.maximum(k, 1)[:, None], np.nan)
+            want = R.loc[words, [f"r_{s}_{c}" for c in C]].to_numpy(float)
+            assert np.allclose(got, want, equal_nan=True, rtol=0, atol=1e-12), (mode, s)
+
+@pytest.mark.parametrize("mode,keep", [("assoc", ["setlur", "ozbal_mi", "mohammad"]), ("assoc", None), ("assoc", ["zhang", "lindner", "setlur"]), ("ref", ["grefenstette"]), ("ref", None)])
+def test_combining_one_word_equals_the_recombined_table(mode, keep):
+    """a dictionary word's stored method values, combined as a new word's would be = its row in the table recombined from the same methods"""
+    keep = sorted(wc.methods(mode)) if keep is None else keep; R = D.method_values(mode); T = wc.table(mode, sources=keep)
+    rng = np.random.default_rng(3); words = list(rng.choice(R.index, 60, replace=False))
+    for w in words:
+        sr = {m: (lambda v: None if not np.isfinite(v).all() else v)(R.loc[w, [f"r_{m}_{c}" for c in C]].to_numpy(float)) for m in keep}
+        c = X.combine(mode, sr); row = T.loc[w]
+        assert c["n_groups"] == int(row["n_groups"])
+        for key in ("S", "U"):
+            a, b = c[key], row[key]; assert (a is None and not np.isfinite(b)) or abs(a - b) < 1e-9, (w, key, a, b)
+        m = row[[f"m_{x}" for x in C]].to_numpy(float)
+        if c["dist"] is None: assert not np.isfinite(m).all()
+        else: assert np.allclose([c["dist"][x] for x in C], m, atol=1e-12)
+
+def test_text_methods_for_a_word_asked_for(work, monkeypatch):
+    """the pipeline's text methods, run for a few words only, give the dictionary's own values for dictionary words;
+    a word outside the dictionary gets a value, a status and the note of what took part"""
+    tables = work / "runs_server/ngram_full/tables"
+    if not (tables / "tables_meta.json").is_file(): pytest.skip("the n-gram count tables are not on this computer")
+    monkeypatch.setenv("WORDCOLOR_PIPELINE", str(work)); monkeypatch.setenv("WORDCOLOR_NGRAM", str(tables))
+    assert [r["ready"] for r in X.capabilities() if r["group"] == "txt"] == [True, True]
+    res = X._run_text(["apple", "jealousy", "durian"], "assoc", X.NGRAM_STUDIES["assoc"]); R = D.method_values("assoc")
+    for s in X.NGRAM_STUDIES["assoc"]:
+        for w in ("apple", "jealousy"):
+            got = X.residual("assoc", f"txt__{s}", res[s]["q"][w]); want = R.loc[w, [f"r_{s}_{c}" for c in C]].to_numpy(float)
+            assert (got is None and not np.isfinite(want).all()) or np.allclose(got, want, atol=1e-12), (s, w)
+    v = X.compute("durian"); assert v.source == "computed_here" and v.word == "durian" and v.status in ("ok", "no_signal", "no_value")
+    assert set(v.methods_used) <= set(X.NGRAM_STUDIES["assoc"]) and v.n_groups <= 1 and "text group only" in v.message
+    assert X.compute("apple").source == "computed"                       # a dictionary word comes from the dictionary
+
+def test_without_the_extra_parts_the_answer_says_what_is_missing(monkeypatch, tmp_path):
+    monkeypatch.setenv("WORDCOLOR_PIPELINE", str(tmp_path)); monkeypatch.setenv("WORDCOLOR_NGRAM", str(tmp_path))
+    monkeypatch.setattr(X, "pipeline_dir", lambda: None)
+    assert not any(r["ready"] for r in X.capabilities())
+    with pytest.raises(X.ExtraMissing, match="pipeline"): X.compute("durian")
+    assert wc.lookup("durian").status == "not_in_dictionary"

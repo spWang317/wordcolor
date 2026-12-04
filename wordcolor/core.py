@@ -71,7 +71,8 @@ def _combined(mode, keep):
     Z = np.full(present.shape, np.nan)
     for i, g in enumerate(groups):
         base = order[present[i][order]][:nb]; T = A[i].sum(1)                          # first baseline words with a value
-        Z[i] = np.where(present[i], (T - T[base].mean()) / T[base].std(ddof=1), np.nan)
+        mu, sd = T[base].mean(), T[base].std(ddof=1)                                   # sd 0: the group's baseline words all have the same total
+        Z[i] = np.where(present[i], (T - mu) / sd, np.nan) if sd > 0 else np.nan       # (a single sparse method) — no scale, so the group gives no Z
     kz = np.isfinite(Z).sum(0)
     out["S"] = np.where(kz > 0, np.nansum(Z, 0) / np.sqrt(np.maximum(kz, 1)), np.nan)
     tg = A.sum(2); sig = present & (tg > 0)
@@ -89,6 +90,21 @@ def _combined(mode, keep):
     T = pd.DataFrame(out, index=V.index)
     if "basis" in V: T["basis"] = V["basis"]
     return T
+
+@lru_cache(maxsize=16)
+def _group_baseline(mode, keep):
+    """For a set of methods: {group: (mean, sd)} of the group totals over that group's baseline words — the scale a
+    group's Z is read on. With every method these are the values recorded when the dictionary was merged."""
+    V = D.values(mode); R = D.method_values(mode); allm = methods(mode); nb = D.meta()["n_baseline"]
+    order = np.argsort(V["order"].to_numpy(), kind="stable"); out = {}
+    for g in GROUPS:
+        ms = sorted(m for m in keep if allm[m] == g)
+        if not ms: continue
+        X = np.stack([R[[f"r_{m}_{c}" for c in COLOURS]].to_numpy(float) for m in ms]); has = np.isfinite(X).all(2); k = has.sum(0)
+        G = np.where(k[:, None] > 0, np.where(has[..., None], X, 0).sum(0) / np.maximum(k, 1)[:, None], np.nan)
+        present = np.isfinite(G).all(1); base = order[present[order]][:nb]; T = G.sum(1)
+        out[g] = (float(T[base].mean()), float(T[base].std(ddof=1)))
+    return out
 
 def table(mode="assoc", exclude=None, sources=None):
     """The whole value table (one row per word), recombined if methods or groups are left out."""
@@ -121,7 +137,7 @@ class Value:
     methods_used: tuple = ()
     groups: dict = field(default=None, repr=False)   # detail: {group: {"z": Z, "value": {colour: r~}}}
     methods: dict = field(default=None, repr=False)  # detail: {method: {colour: r~}} (None = the method has no value)
-    source: str = "computed"       # "computed" (dictionary value) or "human" (prefer="human")
+    source: str = "computed"       # "computed" (dictionary value), "human" (prefer="human") or "computed_here" (a word outside the dictionary, computed on this computer)
     human: dict = field(default=None, repr=False)    # prefer="human": the sets, respondents, top colours, agreement with the computed value
     message: str = ""
     def __bool__(self): return self.status == "ok"
