@@ -157,3 +157,10 @@ def test_lindner_reference_gives_the_pipelines_z(tmp_path):
         if len(x) != len(set(t)): continue                                     # a tile with two entries in a bin does not occur in real data
         T = rankdata(pool)[Nc:].sum(); z = (T - nq * (N + 1) / 2) / np.sqrt(nq * Nc * (N + 1) / 12)
         assert abs(Z[0, b] - z) < 1e-5
+
+def test_language_model_batched_way_writes_the_loops_files(tmp_path):
+    """tests/llm_equivalence.py: one repeat at a time and the batched way give identical files; resume; no model load when finished"""
+    import subprocess, sys
+    r = subprocess.run([sys.executable, str(Path(__file__).with_name("llm_equivalence.py")), str(X.pipeline_dir()), str(tmp_path)], capture_output=True, text=True)
+    if "No module named" in r.stderr: pytest.skip("the pipeline's packages are not in this Python")
+    assert "EQUIVALENT" in r.stdout, r.stderr[-800:]

@@ -57,8 +57,9 @@ def _llm_state():
     miss = []
     if not shutil.which("nvidia-smi"): miss.append("a GPU (NVIDIA, about 24 GB of memory)")
     if not (pipe / "llm" / "pins.json").is_file(): miss.append("the pinned model versions (pipeline/work/llm/pins.json)")
+    if not (pipe / "ext/gptcca/gpt-cca-main/data/UW71coordinates_long.csv").is_file(): miss.append("the UW-71 colour list of gpt-cca (pipeline/work/ext/gptcca/gpt-cca-main/data/UW71coordinates_long.csv)")
     if not miss:
-        r = subprocess.run([llm_python(), "-c", "import vllm, pandas, pyarrow"], capture_output=True, text=True)
+        r = subprocess.run([llm_python(), "-c", "import vllm, pandas, pyarrow, scipy"], capture_output=True, text=True)
         if r.returncode: miss.append("vLLM in the Python that runs the models (WORDCOLOR_LLM_PYTHON)")
     return miss
 

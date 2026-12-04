@@ -2,19 +2,28 @@
 computer with a GPU. The pipeline code is imported unchanged; only its item list is the words asked for.
 
 Zhang's prompt holds 85 items, and a dictionary word was answered among 84 other dictionary words. A new word is
-therefore placed in a full prompt as well: the list is filled up to a multiple of 85 with dictionary words (the members
-of the dictionary run's first prompt, in its order). Mukherjee asks one word at a time, so only the new words are asked.
-One process per model family (the model is loaded once and shared by the steps); the parent turns the answers into
-11-colour tables with the pipeline's to_q functions and prints JSON:
-{family: {study: {word: [11 numbers] | null}} | {"error": text}}.
+therefore placed in a full prompt as well: the list is filled up to a multiple of 85 with dictionary words (members of
+the dictionary run's first prompt); the loop's fixed permutation then gives every item its place in the prompt, the
+same place in every repeat. Mukherjee asks one word at a time, so only the new words are asked.
 
-    python _pipeline_llm.py run    <pipeline work folder> <out folder> <family,family,...> <word> [<word> ...]
-    python _pipeline_llm.py family <pipeline work folder> <out folder> <family>          (called by run)
-    python _pipeline_llm.py prepare <pipeline work folder> <out folder> <word> [<word> ...]   (item lists only)
-A family whose answers are already complete in the out folder is not asked again (its model is not loaded).
+Zhang's loop asks one repeat per generate call. In the dictionary run a repeat is hundreds of prompts; for a handful of
+words it is one prompt, and 300 calls of one prompt take hours. The loop is therefore run twice, unchanged: once with
+an engine that only writes down what the loop asks (into a scratch folder), and once with an engine that answers from
+what the model generated for those written-down requests, many at a time. Prompts, seeds, settings and the files
+written are the loop's own.
+
+One process per model family (the model is loaded once for both methods). The answers become 11-colour tables through
+the pipeline's to_q functions; `collect` prints JSON: {family: {study: {word: [11 numbers] | null}} | {"error": text}}.
+
+    python _pipeline_llm.py run     <pipeline work folder> <out folder> <family,family,...> <word> [<word> ...]
+    python _pipeline_llm.py prepare <pipeline work folder> <out folder> <word> [<word> ...]       (item lists only)
+    python _pipeline_llm.py family  <pipeline work folder> <out folder> <family>                  (one family's answers)
+    python _pipeline_llm.py collect <pipeline work folder> <out folder> <family,family,...> <word> [<word> ...]
+A family whose answers are complete in the out folder is not asked again, and its model is not loaded. Answers already
+in the out folder are used only if they were asked with the same item lists (checked before the model is loaded).
 Environment: WORDCOLOR_LLM_ENGINE (default: the pipeline's default, vLLM), WORDCOLOR_LLM_K (default 300, the
-dictionary's number of repeats), CUDA_VISIBLE_DEVICES as usual."""
-import argparse, json, os, subprocess, sys
+dictionary's number of repeats), WORDCOLOR_LLM_TOGETHER (prompts per generate call, default 100), CUDA_VISIBLE_DEVICES."""
+import argparse, contextlib, gzip, json, os, shutil, signal, subprocess, sys, tempfile
 from pathlib import Path
 
 def _pipeline(work):
@@ -32,34 +41,107 @@ def prepare(work, out, words):
     pd.DataFrame({"id": words + fill, "text": words + fill}).to_csv(out / "items_zhang.csv", index=False)
     pd.DataFrame({"id": words, "text": words}).to_csv(out / "items_mukherjee.csv", index=False)
 
-def family(work, out, fam):
-    llm, C = _pipeline(work); import zhang as Z, mukherjee as M
-    repo = C.FAMILIES[fam]["instruct"]; rev = json.loads(C.PINS.read_text())[repo]
-    kind = os.environ.get("WORDCOLOR_LLM_ENGINE") or None; box = []
-    real = C.engine
-    def shared(k, r, v):                                   # one model load for both methods
-        if not box: box.append(real(k, r, v))
-        return box[0]
-    C.engine = shared
-    base = dict(model=repo, revision=rev, engine=kind, format_check=0)
-    Z.run(argparse.Namespace(out=str(out / fam / "zhang"), items=str(out / "items_zhang.csv"), k=int(os.environ.get("WORDCOLOR_LLM_K", 300)), **base))
-    M.run(argparse.Namespace(out=str(out / fam / "mukherjee"), items=str(out / "items_mukherjee.csv"), **base))
+class Writing:
+    """first pass: the loop's requests are written down in order; nothing is generated"""
+    def __init__(self, real): self.real, self.asked = real, []
+    def __getattr__(self, name): return getattr(self.real, name)
+    def generate(self, prompts, temperature, top_p, max_tokens, seeds):
+        self.asked += [(p, int(s), temperature, top_p, max_tokens) for p, s in zip(prompts, seeds)]
+        return [""] * len(prompts), [0] * len(prompts), ["stop"] * len(prompts)
 
-def run(work, out, fams, words):
-    out = Path(out).resolve(); prepare(work, out, words); res = {}
+class Answering:
+    """second pass: a request the loop makes is answered from what the model generated; on the first request not yet
+    generated, the written-down requests from that one on are generated, `together` at a time"""
+    def __init__(self, real, asked, together): self.real, self.asked, self.n, self.have = real, asked, together, {}
+    def __getattr__(self, name): return getattr(self.real, name)
+    def generate(self, prompts, temperature, top_p, max_tokens, seeds):
+        keys = [(p, int(s), temperature, top_p, max_tokens) for p, s in zip(prompts, seeds)]
+        for k in keys:
+            if k in self.have: continue
+            i = self.asked.index(k); todo = [a for a in self.asked[i:] if a not in self.have][:self.n]      # a request the first pass did not see stops here
+            same = [a for a in todo if a[2:] == k[2:]]
+            txt, ntok, fin = self.real.generate([a[0] for a in same], temperature, top_p, max_tokens, [a[1] for a in same])
+            self.have.update(zip(same, zip(txt, ntok, fin)))
+        r = [self.have[k] for k in keys]; return [x[0] for x in r], [x[1] for x in r], [x[2] for x in r]
+
+def check_existing(C, Z, out, fam, k):
+    """answers already in the folder must have been asked with the item lists of this run (the frozen run configuration
+    holds only the list's path and length)"""
+    import pandas as pd
+    it = pd.read_csv(out / "items_zhang.csv", keep_default_na=False, dtype=str); ids = it["id"].tolist(); want = [[ids[i] for i in g] for g in Z.batches(ids, 0)]
+    for r in range(k):
+        f = out / fam / "zhang" / f"rep_{r:03d}.parquet"
+        if not C.done(f): continue
+        with gzip.open(out / fam / "zhang" / f"rep_{r:03d}.raw.jsonl.gz", "rt") as g: got = [json.loads(l)["items"] for l in g]
+        if got != want: raise SystemExit(f"STOP: {f.parent} holds answers asked with other items (repeat {r}) — move that folder away and start again")
+    cf = out / fam / "zhang" / "config.json"                                          # the loop itself compares it only after the model is loaded
+    if cf.is_file():
+        old = json.loads(cf.read_text()); now = dict(items=str(out / "items_zhang.csv"), n_items=len(ids), k=k)
+        diff = {a: (old.get(a), b) for a, b in now.items() if old.get(a) != b}
+        if diff: raise SystemExit(f"STOP: {cf} was written by a run with other settings {diff} — move that folder away and start again")
+    mi = pd.read_csv(out / "items_mukherjee.csv", keep_default_na=False, dtype=str)["id"].tolist()
+    for f in sorted((out / fam / "mukherjee").glob("part_*.parquet")):
+        if C.done(f) and pd.read_parquet(f)["item"].tolist() != mi[int(f.stem[5:]) * 2000:][:2000]:
+            raise SystemExit(f"STOP: {f.parent} holds answers asked with other items — move that folder away and start again")
+
+def complete(C, M, out, fam, k):
+    import pandas as pd
+    parts = -(-len(pd.read_csv(out / "items_mukherjee.csv")) // M.PART)
+    return all(C.done(out / fam / "zhang" / f"rep_{r:03d}.parquet") for r in range(k)) and all(C.done(out / fam / "mukherjee" / f"part_{p:04d}.parquet") for p in range(parts))
+
+def family(work, out, fam):
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit(143))                           # a plain kill ends Python normally, so the engine's own process is shut down too
+    llm, C = _pipeline(work); import zhang as Z, mukherjee as M, pandas as pd
+    repo = C.FAMILIES[fam]["instruct"]; rev = json.loads(C.PINS.read_text())[repo]
+    kind = os.environ.get("WORDCOLOR_LLM_ENGINE") or C.default_engine()               # as the methods' own command lines do
+    k = int(os.environ.get("WORDCOLOR_LLM_K", 300)); together = max(1, int(os.environ.get("WORDCOLOR_LLM_TOGETHER", 100)))
+    zdir, mdir = out / fam / "zhang", out / fam / "mukherjee"; assert M.PART == 2000
+    check_existing(C, Z, out, fam, k)
+    if complete(C, M, out, fam, k): print(f"{fam}: answers already complete", flush=True); return
+    for d in (zdir, mdir):
+        if d.is_dir(): C.clean_claims(d)                                             # units claimed by a run that was stopped
+    real = C.engine(kind, repo, rev)                                                  # one model load for both methods
+    base = dict(model=repo, revision=rev, engine=kind, format_check=0); ask = dict(items=str(out / "items_zhang.csv"), k=k, **base)
+    (out / fam).mkdir(parents=True, exist_ok=True); scratch = Path(tempfile.mkdtemp(prefix="first_pass_", dir=out / fam))   # on the disk the answers go to
+    try:
+        left = [r for r in range(k) if not C.done(zdir / f"rep_{r:03d}.parquet")]
+        for r in set(range(k)) - set(left): shutil.copy(str(zdir / f"rep_{r:03d}.parquet") + ".done", scratch)   # finished repeats are skipped in the first pass too
+        W = Writing(real); C.engine = lambda *a: W
+        with open(os.devnull, "w") as null, contextlib.redirect_stdout(null): Z.run(argparse.Namespace(out=str(scratch), **ask))   # its per-repeat lines say "0 valid answers"
+    finally: shutil.rmtree(scratch, ignore_errors=True)
+    assert len(W.asked) == len(left) * (len(pd.read_csv(out / "items_zhang.csv")) // Z.BATCH), "the first pass did not see every unfinished repeat"
+    print(f"{fam}: {len(left)} repeats to ask, {len(W.asked)} prompts, {together} per generate call (the seconds printed per repeat are those of its whole call)", flush=True)
+    A = Answering(real, W.asked, together); C.engine = lambda *a: A; Z.run(argparse.Namespace(out=str(zdir), **ask))
+    C.engine = lambda *a: real
+    M.run(argparse.Namespace(out=str(mdir), items=str(out / "items_mukherjee.csv"), **base))
+    if not complete(C, M, out, fam, k): raise SystemExit(f"STOP: {fam}: not every repeat / part was finished")
+    print(f"{fam}: complete", flush=True)
+
+def collect(work, out, fams, words):
+    llm, C = _pipeline(work); import numpy as np, to_q as T, mukherjee as M; res = {}; k = int(os.environ.get("WORDCOLOR_LLM_K", 300))
     for fam in fams:
-        r = subprocess.run([sys.executable, __file__, "family", str(work), str(out), fam], stdout=sys.stderr)
-        if r.returncode: res[fam] = {"error": f"the {fam} models did not finish (exit {r.returncode})"}
-    llm, C = _pipeline(work); import numpy as np, to_q as T
-    for fam in fams:
-        if fam in res: continue
-        res[fam] = {}
-        for study, f in (("zhang", T.zhang_q), ("mukherjee", T.mukherjee_q)):
-            q = f(out / fam / study)[0].set_index("word")[C.C11]
-            res[fam][study] = {w: (None if w not in q.index or not np.isfinite(q.loc[w]).all() else [float(x) for x in q.loc[w]]) for w in words}
+        try:
+            if not complete(C, M, out, fam, k): raise RuntimeError(f"the answers of {fam} are not complete ({k} repeats and every part are needed)" + _why(out, fam))
+            res[fam] = {}
+            for study, f in (("zhang", T.zhang_q), ("mukherjee", T.mukherjee_q)):
+                q = f(out / fam / study)[0].set_index("word")[C.C11]
+                res[fam][study] = {w: (None if w not in q.index or not np.isfinite(q.loc[w]).all() else [float(x) for x in q.loc[w]]) for w in words}
+        except BaseException as e: res[fam] = {"error": f"{type(e).__name__}: {e}"}
     (out / "result.json").write_text(json.dumps(res)); sys.stdout.write("\n@@RESULT@@" + json.dumps(res))
 
+def _why(out, fam):
+    f = out / f"{fam}.log"; lines = [l for l in f.read_text(errors="replace").splitlines() if l.strip()] if f.is_file() else []
+    return f" — last line of {f.name}: {lines[-1][:300]}" if lines else ""
+
+def run(work, out, fams, words):
+    prepare(work, out, words)
+    for fam in fams:
+        with open(out / f"{fam}.log", "w") as log: subprocess.run([sys.executable, __file__, "family", str(work), str(out), fam], stdout=log, stderr=subprocess.STDOUT)
+    subprocess.run([sys.executable, __file__, "collect", str(work), str(out), ",".join(fams), *words], check=True)
+
 if __name__ == "__main__":
-    if sys.argv[1] == "family": family(sys.argv[2], Path(sys.argv[3]), sys.argv[4])
-    elif sys.argv[1] == "prepare": prepare(sys.argv[2], Path(sys.argv[3]).resolve(), sys.argv[4:])
-    else: run(sys.argv[2], sys.argv[3], sys.argv[4].split(","), sys.argv[5:])
+    cmd, work, out = sys.argv[1], sys.argv[2], Path(sys.argv[3]).resolve()
+    if cmd == "family": family(work, out, sys.argv[4])
+    elif cmd == "prepare": prepare(work, out, sys.argv[4:])
+    elif cmd == "collect": collect(work, out, sys.argv[4].split(","), sys.argv[5:])
+    else: run(work, out, sys.argv[4].split(","), sys.argv[5:])
