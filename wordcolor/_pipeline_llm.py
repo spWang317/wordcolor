@@ -22,6 +22,9 @@ the pipeline's to_q functions; `collect` prints JSON: {family: {study: {word: [1
 `run` handles one family at a time: it checks the free disk space and the GPU, downloads the model at its pinned version
 if it is not in the Hugging Face cache, asks, and then removes the model again — only a model it downloaded itself
 (WORDCOLOR_LLM_KEEP_MODELS=1 keeps them). What stops a family is written to <out>/<family>.log and reported by collect.
+Word senses (WORDCOLOR_LLM_SENSES = a JSON file [{"word": …, "context": … or null}, …]): every candidate sense of
+each word is asked with the same two methods, and for the entries with a context each family scores the candidates
+(the pipeline's sense_select.score); collect combines the families' scores into the choice (sense_select.combine).
 A family whose answers are complete in the out folder is not asked again, and its model is not loaded. Answers already
 in the out folder are used only if they were asked with the same item lists (checked before the model is loaded).
 Environment: WORDCOLOR_LLM_ENGINE (default: the pipeline's default, vLLM), WORDCOLOR_LLM_K (default 300, the
@@ -30,19 +33,48 @@ import argparse, contextlib, gzip, json, os, shutil, signal, subprocess, sys, te
 from pathlib import Path
 
 def _pipeline(work):
+    os.environ.setdefault("WC_MIN_FREE_GB", "3")       # the pipeline's free-disk rule is 10 GB, set for runs that write many GB; these runs write a few MB beside a 16 GB model
     llm = Path(work) / "llm"; os.chdir(llm); sys.path.insert(0, str(llm))
     import common as C
     return llm, C
 
+TASKS = [("zhang", "mukherjee", ""), ("zhang_senses", "mukherjee_senses", "_senses")]      # (Zhang folder, Mukherjee folder, item-file suffix): words, word senses
+
+def _senses_asked():
+    """[{"word": …, "context": … or null}] from the JSON file named by WORDCOLOR_LLM_SENSES (none when it is not set)"""
+    f = os.environ.get("WORDCOLOR_LLM_SENSES"); return json.loads(Path(f).read_text()) if f else []
+
+def _items(out, name):
+    import pandas as pd
+    f = out / name; return pd.read_csv(f, keep_default_na=False, dtype=str) if f.is_file() else pd.DataFrame({"id": [], "text": []})
+
 def prepare(work, out, words):
-    """items for the two methods: Zhang's list filled to full prompts with dictionary words; Mukherjee's = the words"""
+    """Item lists. Words: Zhang's list filled to full prompts with dictionary words; Mukherjee's = the words.
+    Senses (WORDCOLOR_LLM_SENSES): every candidate sense of the words named, as the pipeline's sense items
+    ("word|synset" asked as "word (definition)"); Zhang's list filled to full prompts with sense items of the dictionary
+    run's first sense prompt; and, for the entries with a context, the rows the sense scoring reads."""
     import pandas as pd
     llm, C = _pipeline(work); import zhang as Z
-    lex = C.lexicon(); first = [lex[i] for i in Z.batches(lex, 0)[0]]
-    fill = [w for w in first if w not in set(words)][:(-len(words)) % Z.BATCH]
     out.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame({"id": words + fill, "text": words + fill}).to_csv(out / "items_zhang.csv", index=False)
+    def fill(ids, texts, pool_ids, pool_texts):
+        first = [i for i in Z.batches(pool_ids, 0)[0]]; have = set(ids); add = [i for i in first if pool_ids[i] not in have][:(-len(ids)) % Z.BATCH]
+        return pd.DataFrame({"id": ids + [pool_ids[i] for i in add], "text": texts + [pool_texts[i] for i in add]})
+    lex = C.lexicon()
+    (fill(words, words, lex, lex) if words else pd.DataFrame({"id": [], "text": []})).to_csv(out / "items_zhang.csv", index=False)
     pd.DataFrame({"id": words, "text": words}).to_csv(out / "items_mukherjee.csv", index=False)
+    asked = _senses_asked(); empty = pd.DataFrame({"id": [], "text": []})
+    if not asked:
+        for n in ("items_zhang_senses.csv", "items_mukherjee_senses.csv"): empty.to_csv(out / n, index=False)
+        pd.DataFrame(columns=["word", "clue", "n_candidates"]).to_csv(out / "items_sense.csv", index=False); return
+    import sense_select as SS
+    ws = list(dict.fromkeys(a["word"] for a in asked)); ids, texts = [], []
+    for w in ws:
+        for syn in SS.candidates(w): ids.append(f"{w}|{syn.id}"); texts.append(f"{w} ({syn.definition()})")
+    pool = pd.read_csv(llm / "sense_all_items.csv", keep_default_na=False, dtype=str)
+    (fill(ids, texts, pool["id"].tolist(), pool["text"].tolist()) if ids else empty).to_csv(out / "items_zhang_senses.csv", index=False)
+    pd.DataFrame({"id": ids, "text": texts}).to_csv(out / "items_mukherjee_senses.csv", index=False)
+    rows = [dict(word=a["word"], clue=a["context"], n_candidates=len(SS.candidates(a["word"]))) for a in asked if a.get("context")]
+    pd.DataFrame(rows, columns=["word", "clue", "n_candidates"]).drop_duplicates(["word", "clue"]).to_csv(out / "items_sense.csv", index=False)
 
 class Writing:
     """first pass: the loop's requests are written down in order; nothing is generated"""
@@ -71,65 +103,104 @@ def check_existing(C, Z, out, fam, k):
     """answers already in the folder must have been asked with the item lists of this run (the frozen run configuration
     holds only the list's path and length)"""
     import pandas as pd
-    it = pd.read_csv(out / "items_zhang.csv", keep_default_na=False, dtype=str); ids = it["id"].tolist(); want = [[ids[i] for i in g] for g in Z.batches(ids, 0)]
-    for r in range(k):
-        f = out / fam / "zhang" / f"rep_{r:03d}.parquet"
-        if not C.done(f): continue
-        with gzip.open(out / fam / "zhang" / f"rep_{r:03d}.raw.jsonl.gz", "rt") as g: got = [json.loads(l)["items"] for l in g]
-        if got != want: raise SystemExit(f"STOP: {f.parent} holds answers asked with other items (repeat {r}) — move that folder away and start again")
-    cf = out / fam / "zhang" / "config.json"                                          # the loop itself compares it only after the model is loaded
-    if cf.is_file():
-        old = json.loads(cf.read_text()); now = dict(items=str(out / "items_zhang.csv"), n_items=len(ids), k=k)
-        diff = {a: (old.get(a), b) for a, b in now.items() if old.get(a) != b}
-        if diff: raise SystemExit(f"STOP: {cf} was written by a run with other settings {diff} — move that folder away and start again")
-    mi = pd.read_csv(out / "items_mukherjee.csv", keep_default_na=False, dtype=str)["id"].tolist()
-    for f in sorted((out / fam / "mukherjee").glob("part_*.parquet")):
-        if C.done(f) and pd.read_parquet(f)["item"].tolist() != mi[int(f.stem[5:]) * 2000:][:2000]:
-            raise SystemExit(f"STOP: {f.parent} holds answers asked with other items — move that folder away and start again")
+    for zname, mname, suf in TASKS:
+        ids = _items(out, f"items_zhang{suf}.csv")["id"].tolist(); want = [[ids[i] for i in g] for g in Z.batches(ids, 0)] if ids else []
+        for r in range(k):
+            f = out / fam / zname / f"rep_{r:03d}.parquet"
+            if not C.done(f): continue
+            with gzip.open(out / fam / zname / f"rep_{r:03d}.raw.jsonl.gz", "rt") as g: got = [json.loads(l)["items"] for l in g]
+            if got != want: raise SystemExit(f"STOP: {f.parent} holds answers asked with other items (repeat {r}) — move that folder away and start again")
+        cf = out / fam / zname / "config.json"                                        # the loop itself compares it only after the model is loaded
+        if cf.is_file():
+            old = json.loads(cf.read_text()); now = dict(items=str(out / f"items_zhang{suf}.csv"), n_items=len(ids), k=k)
+            diff = {a: (old.get(a), b) for a, b in now.items() if old.get(a) != b}
+            if diff: raise SystemExit(f"STOP: {cf} was written by a run with other settings {diff} — move that folder away and start again")
+        mi = _items(out, f"items_mukherjee{suf}.csv")["id"].tolist()
+        for f in sorted((out / fam / mname).glob("part_*.parquet")):
+            if C.done(f) and pd.read_parquet(f)["item"].tolist() != mi[int(f.stem[5:]) * 2000:][:2000]:
+                raise SystemExit(f"STOP: {f.parent} holds answers asked with other items — move that folder away and start again")
+
+def _scored(out, fam):
+    """the sense scoring of this family is there for exactly the rows asked"""
+    import pandas as pd
+    want = pd.read_csv(out / "items_sense.csv", keep_default_na=False, dtype=str); f = out / fam / "sense" / "sense_probs.csv"
+    if not len(want): return True
+    if not f.is_file(): return False
+    got = pd.read_csv(f, keep_default_na=False, dtype=str); return got[["word", "clue"]].values.tolist() == want[["word", "clue"]].values.tolist()
 
 def complete(C, M, out, fam, k):
-    import pandas as pd
-    parts = -(-len(pd.read_csv(out / "items_mukherjee.csv")) // M.PART)
-    return all(C.done(out / fam / "zhang" / f"rep_{r:03d}.parquet") for r in range(k)) and all(C.done(out / fam / "mukherjee" / f"part_{p:04d}.parquet") for p in range(parts))
+    for zname, mname, suf in TASKS:
+        n = len(_items(out, f"items_mukherjee{suf}.csv"))
+        if not n: continue
+        if not all(C.done(out / fam / zname / f"rep_{r:03d}.parquet") for r in range(k)): return False
+        if not all(C.done(out / fam / mname / f"part_{p:04d}.parquet") for p in range(-(-n // M.PART))): return False
+    return _scored(out, fam)
 
-def family(work, out, fam):
-    signal.signal(signal.SIGTERM, lambda *a: sys.exit(143))                           # a plain kill ends Python normally, so the engine's own process is shut down too
-    llm, C = _pipeline(work); import zhang as Z, mukherjee as M, pandas as pd
-    repo = C.FAMILIES[fam]["instruct"]; rev = json.loads(C.PINS.read_text())[repo]
-    kind = os.environ.get("WORDCOLOR_LLM_ENGINE") or C.default_engine()               # as the methods' own command lines do
-    k = int(os.environ.get("WORDCOLOR_LLM_K", 300)); together = max(1, int(os.environ.get("WORDCOLOR_LLM_TOGETHER", 100)))
-    zdir, mdir = out / fam / "zhang", out / fam / "mukherjee"; assert M.PART == 2000
-    check_existing(C, Z, out, fam, k)
-    if complete(C, M, out, fam, k): print(f"{fam}: answers already complete", flush=True); return
-    for d in (zdir, mdir):
-        if d.is_dir(): C.clean_claims(d)                                             # units claimed by a run that was stopped
-    real = C.engine(kind, repo, rev)                                                  # one model load for both methods
-    base = dict(model=repo, revision=rev, engine=kind, format_check=0); ask = dict(items=str(out / "items_zhang.csv"), k=k, **base)
-    (out / fam).mkdir(parents=True, exist_ok=True); scratch = Path(tempfile.mkdtemp(prefix="first_pass_", dir=out / fam))   # on the disk the answers go to
+def zhang_batched(C, Z, real, items, zdir, k, together, base, label):
+    """the pipeline's Zhang loop, unchanged, in two passes (see the top of this file)"""
+    import pandas as pd
+    ask = dict(items=str(items), k=k, **base); zdir.parent.mkdir(parents=True, exist_ok=True)
+    scratch = Path(tempfile.mkdtemp(prefix="first_pass_", dir=zdir.parent))             # on the disk the answers go to
     try:
         left = [r for r in range(k) if not C.done(zdir / f"rep_{r:03d}.parquet")]
         for r in set(range(k)) - set(left): shutil.copy(str(zdir / f"rep_{r:03d}.parquet") + ".done", scratch)   # finished repeats are skipped in the first pass too
         W = Writing(real); C.engine = lambda *a: W
         with open(os.devnull, "w") as null, contextlib.redirect_stdout(null): Z.run(argparse.Namespace(out=str(scratch), **ask))   # its per-repeat lines say "0 valid answers"
     finally: shutil.rmtree(scratch, ignore_errors=True)
-    assert len(W.asked) == len(left) * (len(pd.read_csv(out / "items_zhang.csv")) // Z.BATCH), "the first pass did not see every unfinished repeat"
-    print(f"{fam}: {len(left)} repeats to ask, {len(W.asked)} prompts, {together} per generate call (the seconds printed per repeat are those of its whole call)", flush=True)
-    A = Answering(real, W.asked, together); C.engine = lambda *a: A; Z.run(argparse.Namespace(out=str(zdir), **ask))
-    C.engine = lambda *a: real
-    M.run(argparse.Namespace(out=str(mdir), items=str(out / "items_mukherjee.csv"), **base))
+    assert len(W.asked) == len(left) * (len(pd.read_csv(items)) // Z.BATCH), "the first pass did not see every unfinished repeat"
+    print(f"{label}: {len(left)} repeats to ask, {len(W.asked)} prompts, {together} per generate call (the seconds printed per repeat are those of its whole call)", flush=True)
+    A = Answering(real, W.asked, together); C.engine = lambda *a: A; Z.run(argparse.Namespace(out=str(zdir), **ask)); C.engine = lambda *a: real
+
+def family(work, out, fam):
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit(143))                           # a plain kill ends Python normally, so the engine's own process is shut down too
+    llm, C = _pipeline(work); import zhang as Z, mukherjee as M
+    repo = C.FAMILIES[fam]["instruct"]; rev = json.loads(C.PINS.read_text())[repo]
+    kind = os.environ.get("WORDCOLOR_LLM_ENGINE") or C.default_engine()               # as the methods' own command lines do
+    k = int(os.environ.get("WORDCOLOR_LLM_K", 300)); together = max(1, int(os.environ.get("WORDCOLOR_LLM_TOGETHER", 100))); assert M.PART == 2000
+    check_existing(C, Z, out, fam, k)
+    if complete(C, M, out, fam, k): print(f"{fam}: answers already complete", flush=True); return
+    for zname, mname, suf in TASKS:
+        for d in (out / fam / zname, out / fam / mname):
+            if d.is_dir(): C.clean_claims(d)                                         # units claimed by a run that was stopped
+    real = C.engine(kind, repo, rev); C.engine = lambda *a: real                      # one model load for everything this family is asked
+    base = dict(model=repo, revision=rev, engine=kind, format_check=0)
+    if not _scored(out, fam):
+        import sense_select as SS
+        SS.score(argparse.Namespace(out=str(out / fam / "sense"), items=str(out / "items_sense.csv"), limit=None, **base))
+        print(f"{fam}: senses scored for {len(_items(out, 'items_sense.csv'))} word–context rows", flush=True)
+    for zname, mname, suf in TASKS:
+        if not len(_items(out, f"items_mukherjee{suf}.csv")): continue
+        zhang_batched(C, Z, real, out / f"items_zhang{suf}.csv", out / fam / zname, k, together, base, f"{fam} {zname}")
+        M.run(argparse.Namespace(out=str(out / fam / mname), items=str(out / f"items_mukherjee{suf}.csv"), **base))
     if not complete(C, M, out, fam, k): raise SystemExit(f"STOP: {fam}: not every repeat / part was finished")
     print(f"{fam}: complete", flush=True)
 
 def collect(work, out, fams, words):
-    llm, C = _pipeline(work); import numpy as np, to_q as T, mukherjee as M; res = {}; k = int(os.environ.get("WORDCOLOR_LLM_K", 300))
+    """→ result.json: per family the 11-colour tables of the words ("zhang", "mukherjee") and of the sense items
+    ("zhang_senses", "mukherjee_senses", keyed "word|synset"); under "_senses" the candidates of each word asked and, for
+    the rows with a context, the choice (the pipeline's sense_select.combine over the families)."""
+    llm, C = _pipeline(work); import numpy as np, pandas as pd, to_q as T, mukherjee as M; res = {}; k = int(os.environ.get("WORDCOLOR_LLM_K", 300))
+    sids = _items(out, "items_mukherjee_senses.csv")["id"].tolist(); table = lambda q, keys: {w: (None if w not in q.index or not np.isfinite(q.loc[w]).all() else [float(x) for x in q.loc[w]]) for w in keys}
     for fam in fams:
         try:
             if not complete(C, M, out, fam, k): raise RuntimeError(f"the answers of {fam} are not complete ({k} repeats and every part are needed)" + _why(out, fam))
             res[fam] = {}
-            for study, f in (("zhang", T.zhang_q), ("mukherjee", T.mukherjee_q)):
-                q = f(out / fam / study)[0].set_index("word")[C.C11]
-                res[fam][study] = {w: (None if w not in q.index or not np.isfinite(q.loc[w]).all() else [float(x) for x in q.loc[w]]) for w in words}
+            for (zname, mname, suf), keys in zip(TASKS, (words, sids)):
+                if not keys: continue
+                for name, f in ((zname, T.zhang_q), (mname, T.mukherjee_q)): res[fam][name] = table(f(out / fam / name)[0].set_index("word")[C.C11], keys)
         except BaseException as e: res[fam] = {"error": f"{type(e).__name__}: {e}"}
+    if sids:
+        S = {"candidates": {}, "choices": []}; its = _items(out, "items_mukherjee_senses.csv")
+        for i, t in zip(its["id"], its["text"]): w, syn = i.split("|"); S["candidates"].setdefault(w, []).append(dict(synset=syn, text=t))
+        try:
+            if len(pd.read_csv(out / "items_sense.csv")) and not any("error" in res[f] for f in fams):
+                import sense_select as SS
+                with open(os.devnull, "w") as null, contextlib.redirect_stdout(null):
+                    SS.combine(argparse.Namespace(runs=[str(out / f / "sense") for f in fams], out=str(out / "sense_choice"), all_items=str(out / "items_mukherjee_senses.csv")))
+                ch = pd.read_csv(out / "sense_choice" / "sense_choices.csv", keep_default_na=False, dtype=str)
+                S["choices"] = [dict(word=r["word"], context=r["clue"], chosen=r["chosen"], **{c: r.get(c, "") for c in ("note", "chosen_number", "mean_prob", "per_model", "models_agree", "image_query", "definition")}) for r in ch.to_dict("records")]
+        except BaseException as e: S["error"] = f"{type(e).__name__}: {e}"
+        res["_senses"] = S
     (out / "result.json").write_text(json.dumps(res)); sys.stdout.write("\n@@RESULT@@" + json.dumps(res))
 
 # ---------- models: disk, GPU, download, removal ----------
@@ -214,7 +285,9 @@ def run(work, out, fams, words):
                         try: os.killpg(p.pid, sig); p.wait(timeout=20); break
                         except Exception: pass
                     raise
-        if not had and not os.environ.get("WORDCOLOR_LLM_KEEP_MODELS") and (why is None): print(f"{repo}: {drop(repo):.0f} GB removed from the cache", flush=True)
+        done = why is None and complete(C, M, out, fam, k)
+        print(f"{fam}: " + ("complete" if done else "NOT complete — " + (why or f"see {log}")), flush=True)
+        if done and not had and not os.environ.get("WORDCOLOR_LLM_KEEP_MODELS"): print(f"{repo}: {drop(repo):.0f} GB removed from the cache", flush=True)   # a model whose family did not finish stays for the next try
     subprocess.run([sys.executable, __file__, "collect", str(work), str(out), ",".join(fams), *words], check=True)
 
 if __name__ == "__main__":

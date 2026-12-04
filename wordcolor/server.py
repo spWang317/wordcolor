@@ -157,7 +157,10 @@ class _H(BaseHTTPRequestHandler):
             if not ws or mode not in ("assoc", "ref"): return self._send(b'{"error":"word and mode"}', code=400)
             sense = req.get("sense") if isinstance(req.get("sense"), int) else None
             if sense is not None and mode != "assoc": return self._send(b'{"error":"senses are computed in association mode"}', code=400)
-            return self._send(_dumps({"started": X.JOB.start(ws[:1] if sense is not None else ws, mode, sense)}).encode())
+            context = " ".join(str(req.get("context") or "").split())[:600] or None
+            if context is not None and (sense is not None or mode != "assoc"): return self._send(b'{"error":"a context chooses the sense in association mode; give no sense with it"}', code=400)
+            one = sense is not None or context is not None
+            return self._send(_dumps({"started": X.JOB.start(ws[:1] if one else ws, mode, sense, context)}).encode())
         if self.path == "/api/computed":
             from . import extra as X
             ws = req.get("words") if isinstance(req.get("words"), list) else []; mode = req.get("mode", "assoc")

@@ -69,27 +69,36 @@ def _llm_state():
             if st["free"] < 20: miss.append(f"about 20 GB of free disk space under {st['cache']} ({st['free']:.0f} GB free; models are downloaded one at a time, 16 GB each, and removed after use)")
     return miss
 
-def _run_llm(words, progress=None):
-    """{study: {word: r~ (mean of the three families' r~) | None}}; every family has to finish."""
+def _run_llm(words, progress=None, senses=None):
+    """The language-model methods for words and / or word senses; every family has to finish.
+    senses: [{"word": …, "context": … or None}] — every candidate sense of each word is asked, and with a context the
+    families choose the sense. → {"words": {study: {word: r~ | None}}, "senses": {study: {"word|synset": r~ | None}},
+    "choices": [{word, context, chosen (a synset id, "name", or "" = no WordNet senses), …}]}"""
     import hashlib
-    pipe = pipeline_dir(); say = progress or (lambda *_: None)
-    W = work_dir() / "llm" / hashlib.sha1("\n".join(words).encode()).hexdigest()[:12]      # the same words → the same folder: a run that was stopped continues
+    pipe = pipeline_dir(); say = progress or (lambda *_: None); senses = senses or []
+    key = json.dumps([list(words), senses], sort_keys=True)
+    W = work_dir() / "llm" / hashlib.sha1(key.encode()).hexdigest()[:12]                # the same request → the same folder: a run that was stopped continues
+    W.mkdir(parents=True, exist_ok=True); env = dict(os.environ); env.pop("WORDCOLOR_LLM_SENSES", None)
+    if senses: (W / "senses.json").write_text(json.dumps(senses)); env["WORDCOLOR_LLM_SENSES"] = str(W / "senses.json")
     say("asking the language models (three families, one after the other; a model not on this computer is downloaded first, about 16 GB each)")
     r = subprocess.run([llm_python(), str(Path(__file__).with_name("_pipeline_llm.py")), "run", str(pipe), str(W), ",".join(LLM_FAMILIES), *words],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, env=env)
     if "@@RESULT@@" not in r.stdout: raise RuntimeError("the language-model step did not finish: " + (r.stderr.strip().splitlines() or ["no output"])[-1])
     res = json.loads(r.stdout.split("@@RESULT@@", 1)[1]); bad = [f for f in LLM_FAMILIES if "error" in res.get(f, {"error": 1})]
     if bad: raise RuntimeError("; ".join(res[f]["error"] for f in bad if f in res) or "a model family is missing")
-    return llm_studies(res, words)
+    S = res.get("_senses", {})
+    if S.get("error"): raise RuntimeError("the sense choice did not finish: " + S["error"])
+    ids = [f"{w}|{c['synset']}" for w, cs in S.get("candidates", {}).items() for c in cs]
+    return dict(words=llm_studies(res, words) if words else {}, senses=llm_studies(res, ids, suffix="_senses") if ids else {}, choices=S.get("choices", []))
 
-def llm_studies(res, words, mode="assoc"):
+def llm_studies(res, words, mode="assoc", suffix=""):
     """the families' 11-colour tables → per study and word, the mean over families of r~ (a family without a value for
     the word is left out of the mean, as in the dictionary; no family with a value → None)"""
     out = {}
     for s in LLM_STUDIES:
         out[s] = {}
         for w in words:
-            rs = [residual(mode, f"llm__{s}__{f}", res[f][s].get(w)) for f in LLM_FAMILIES]; rs = [x for x in rs if x is not None]
+            rs = [residual(mode, f"llm__{s}__{f}", res[f][s + suffix].get(w)) for f in LLM_FAMILIES]; rs = [x for x in rs if x is not None]
             out[s][w] = np.mean(rs, 0) if rs else None
     return out
 
@@ -221,7 +230,7 @@ def compute_many(words, mode="assoc", progress=None):
         notes += r["notes"]
     r = caps["llm"]
     if r["ready"]:
-        try: study_r.update(_run_llm(ws, progress)); notes.append("Zhang's value for a word depends in part on the other words asked in the same prompt")
+        try: study_r.update(_run_llm(ws, progress)["words"]); notes.append("Zhang's value for a word depends in part on the other words asked in the same prompt")
         except Exception as e: notes.append(f"llm group not run ({e})")
     else: notes.append(f"llm group not run ({'; '.join(r['missing'])})")
     if not study_r: raise ExtraMissing("No method could be run: " + "; ".join(notes))
@@ -285,24 +294,44 @@ def sense_value(word, sense):
     v, raw = _value(key, "assoc", sr, "Computed with the dictionary", source="dictionary_sense")
     return dict(v.to_dict(), raw=raw, sense=c["number"], definition=c["definition"], where="dictionary")
 
-def compute_sense(word, sense, progress=None):
+def compute_sense(word, sense=None, context=None, progress=None):
     """The value of one sense of a word, computed on this computer (association mode; the word may be in the dictionary
-    or not). Image group: the sense's query goes through the same capture and image methods as a word; a query that is
-    a dictionary word takes that word's stored image values. Language-model values computed with the dictionary for
-    this sense are used as they are. → dict as sense_value."""
-    w, c = _pick(word, sense); key = f"{w}|{c['synset']}"; q = c["query"]; sr, notes = {}, []; say = progress or (lambda *_: None)
-    allm = methods("assoc"); T = _stored_senses()
-    if T is not None and key in T.index:
+    or not). sense: the number from senses(word) or a synset id; or context: a sentence or phrase with the word, from
+    which the three language models choose the sense (the pipeline's sense selection; it needs the language-model group).
+    Image group: the sense's query goes through the same capture and image methods as a word; a query that is the
+    dictionary word itself takes that word's stored image values. Language-model group: the sense asked as
+    "word (definition)" when the group can run here, else the values computed with the dictionary if there are any.
+    → dict as sense_value; with a context it also has "choice". When the context reads as a name (company, brand,
+    person, place) or the word has no WordNet sense, there is no sense value: {"where": "name" | "no_senses", …}."""
+    if (sense is None) == (context is None): raise ValueError("give either sense= or context=")
+    w = resolve(word)[0] or _norm(word); notes = []; say = progress or (lambda *_: None); caps = {r["group"]: r for r in capabilities() if r["mode"] == "assoc"}
+    asked = choice = None
+    if caps["llm"]["ready"]:
+        try: asked = _run_llm([], progress, senses=[dict(word=w, context=context)])
+        except Exception as e:
+            if context is not None: raise
+            notes.append(f"llm group not run ({e})")
+    elif context is not None: raise ExtraMissing("Choosing a sense from a context needs the language-model group: " + "; ".join(caps["llm"]["missing"]))
+    if context is not None:
+        choice = asked["choices"][0]
+        if choice["chosen"] in ("", "name"):
+            return dict(word=w, mode="assoc", sense=None, choice=choice, where="no_senses" if choice["chosen"] == "" else "name",
+                        message=("WordNet has no sense for this word" if choice["chosen"] == "" else "The context reads as a name (a company, brand, product, person or place)") + ": the word value applies.")
+        sense = choice["chosen"]
+    w, c = _pick(w, sense); key = f"{w}|{c['synset']}"; q = c["query"]; sr = {}; allm = methods("assoc"); T = _stored_senses()
+    if asked is not None:
+        sr.update({m: asked["senses"][m].get(key) for m in LLM_STUDIES}); notes.append("Zhang's value depends in part on the other items asked in the same prompt")
+    elif T is not None and key in T.index:
         for m in LLM_STUDIES:
             a = T.loc[key, [f"r_{m}_{x}" for x in COLOURS]].to_numpy(float); sr[m] = a if np.isfinite(a).all() else None
-    else: notes.append("llm group not run (sense values from the language models need a GPU; not connected yet)")
+    elif not notes: notes.append(f"llm group not run ({'; '.join(caps['llm']['missing'])})")
     if resolve(q)[0] == q and q == w:                                       # no hypernym: the query is the dictionary word itself
         R = D.method_values("assoc")
         for m in (m for m, g in allm.items() if g == "img"):
             a = R.loc[w, [f"r_{m}_{x}" for x in COLOURS]].to_numpy(float); sr[m] = a if np.isfinite(a).all() else None
-        notes.append(f"image group: the sense has no hypernym in WordNet, so its query is the word itself and the word's stored image values are used")
+        notes.append("image group: the sense has no hypernym in WordNet, so its query is the word itself and the word's stored image values are used")
     else:
-        r = next(x for x in capabilities() if x["group"] == "img" and x["mode"] == "assoc")
+        r = caps["img"]
         if not r["ready"]: notes.append(f"img group not run ({'; '.join(r['missing'])})")
         else:
             say(f"image search for “{q}”")
@@ -314,7 +343,7 @@ def compute_sense(word, sense, progress=None):
             except Exception as e: notes.append(f"img group not run ({e})")
     if not sr: raise ExtraMissing("No method could be run for this sense: " + "; ".join(notes))
     v, raw = _value(key, "assoc", sr, "Computed on this computer", notes); _keep(v, raw)
-    return dict(computed(key), sense=c["number"], definition=c["definition"], where="computed_here")
+    return dict(computed(key), sense=c["number"], definition=c["definition"], where="computed_here", **({"choice": choice} if choice else {}))
 
 def compute(word, mode="assoc", progress=None):
     """The value of one word that is not in the dictionary (see compute_many). A dictionary word is returned from the
@@ -346,15 +375,19 @@ class _Job:
     def __init__(self): self.lock = threading.Lock(); self.state = dict(running=False, word=None, n=0, mode=None, step="", error=None, done=False)
     def snapshot(self):
         with self.lock: return dict(self.state)
-    def start(self, words, mode, sense=None):
+    def start(self, words, mode, sense=None, context=None):
         """words: one word or a list; `word` in the state is the first of them, `n` their number; sense: one word's sense"""
         words = [words] if isinstance(words, str) else list(words)
         with self.lock:
             if self.state["running"]: return False
-            self.state = dict(running=True, word=words[0], n=len(words), sense=sense, mode=mode, step="starting", error=None, done=False)
+            self.state = dict(running=True, word=words[0], n=len(words), sense=sense, context=context, chosen=None, mode=mode, step="starting", error=None, done=False)
         def work():
             say = lambda t: self.state.__setitem__("step", t)
-            try: (compute_sense(words[0], sense, say) if sense is not None else compute_many(words, mode, progress=say)); err = None
+            try:
+                if sense is not None or context is not None:
+                    r = compute_sense(words[0], sense=sense, context=context, progress=say); self.state["chosen"] = dict(sense=r.get("sense"), where=r.get("where"), message=r.get("message"), context=context)
+                else: compute_many(words, mode, progress=say)
+                err = None
             except Exception as e: err = str(e)
             with self.lock: self.state.update(running=False, done=True, error=err, step="")
         threading.Thread(target=work, daemon=True).start(); return True

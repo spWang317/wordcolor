@@ -182,3 +182,21 @@ def test_model_removal_and_reasons(tmp_path, monkeypatch):
     monkeypatch.setattr(P, "need_gb", lambda *a: (_ for _ in ()).throw(type("GatedRepoError", (Exception,), {})("403"))); assert "accepted its licence" in P.ready(None, "x/y", "rev")
     monkeypatch.setattr(P, "gpu_used_mib", lambda: 40000); monkeypatch.setattr("time.sleep", lambda s: None); assert "MiB in use" in P.ready(None, "c/d", "rev")
     monkeypatch.setattr(P, "gpu_used_mib", lambda: 3); assert P.ready(None, "c/d", "rev") is None
+
+def test_sense_from_a_context_with_the_mock_models(monkeypatch):
+    """the whole path of a context: candidates asked with both methods, the families' scores combined into a choice,
+    the chosen sense's value kept — with the pipeline's mock engine (its answers mean nothing; the path is what is tested)"""
+    import sys
+    monkeypatch.setenv("WORDCOLOR_LLM_ENGINE", "mock"); monkeypatch.setenv("WORDCOLOR_LLM_K", "3"); monkeypatch.setenv("WORDCOLOR_LLM_PYTHON", sys.executable)
+    caps = [dict(group=g, mode="assoc", methods=X.LLM_STUDIES if g == "llm" else [], ready=g == "llm", missing=[] if g == "llm" else ["not in this test"], notes=[]) for g in ("txt", "img", "llm")]
+    monkeypatch.setattr(X, "capabilities", lambda: caps)
+    with pytest.raises(ValueError): X.compute_sense("bank")
+    try: v = X.compute_sense("bank", context="We walked along the river bank.")
+    except RuntimeError as e:
+        if "No module named" in str(e): pytest.skip("the pipeline's packages are not in this Python")
+        raise
+    if v["where"] in ("name", "no_senses"): assert v["sense"] is None and v["choice"]["chosen"] in ("name", "")
+    else:
+        ids = [c["synset"] for c in X.senses("bank")]; assert v["choice"]["chosen"] == ids[v["sense"] - 1] and v["word"] == f"bank|{v['choice']['chosen']}"
+        assert v["n_groups"] == 1 and set(v["methods_used"]) == set(X.LLM_STUDIES) and X.sense_value("bank", v["sense"])["where"] == "computed_here"
+    w = X.compute_sense("bank", sense=2); assert w["sense"] == 2 and set(w["methods_used"]) == set(X.LLM_STUDIES) and "choice" not in w
