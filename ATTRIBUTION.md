@@ -48,6 +48,22 @@ c3, the Parraga colour categorisation, the Hu et al. and Text2Colors code, GloVe
 (`rgb.txt`, CC0) and the function-word list of NLTK. The published methods that were run are cited in the paper.
 `MATERIALS.md` in the repository says where each material is obtained and under what terms.
 
+## Third-party files inside the archive's computing files
+
+The archive holds, for computing words outside the dictionary, some files that are other people's work, unchanged or
+cut down to the part that is read:
+
+| File | From | Terms |
+|---|---|---|
+| `ref_tables/quasimodo_hascolor.tsv` | the hasColor rows of Quasimodo v4.3 (Romero et al., 2019) | CC BY 2.0 |
+| `ref_tables/vicomte_color-dist.jsonl` | ViComTe (Zhang et al., 2022), from Visual Genome | MIT; Visual Genome CC BY 4.0 |
+| `havasi_ref/edges.parquet` | the English assertions of ConceptNet 5.7 that come from Open Mind Common Sense | CC BY-SA 4.0 |
+| `havasi_ref/nodebox/` | colour word lists of the NodeBox Colors library (Shoebot copy), with `LICENSE.txt` | GPL v2 |
+| `hu_ref/u2net.pth`, `hu_ref/U-2-Net/` | U²-Net (Qin et al., 2020) | Apache-2.0 |
+| `hu_ref/pts_in_hull.npy` | the colour bins of Zhang et al. (2016), richzhang/colorization | BSD-2-Clause |
+| `t2c_ref/data/hexcolor_vf/*.pkl` | the vocabulary of the Text2Colors generator (the words of the palette names of Bahng et al., 2018; no palette) | the authors ask that their paper be cited |
+| `ngram_tables/` | counts computed from the Google Books Ngram Corpus, version 3 | CC BY 3.0 |
+
 The screen is set in Fraunces (The Fraunces Project Authors) and IBM Plex (IBM Corp.), both under the SIL Open Font
 License 1.1; the licence texts are beside the font files.
 

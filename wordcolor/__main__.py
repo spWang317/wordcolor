@@ -11,7 +11,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("serve", help="open the screen (default)"); s.add_argument("--port", type=int, default=8765); s.add_argument("--no-browser", action="store_true")
     sub.add_parser("doctor", help="check the installation"); sub.add_parser("human", help="human data sets and where they go")
-    s = sub.add_parser("setup", help="fetch and install what is missing"); s.add_argument("--list", action="store_true"); s.add_argument("--only", help="comma-separated keys as printed by --list order: packages,model,wordnet,keha,gptcca,norm_concreteness,norm_zipf,norm_sensorimotor")
+    s = sub.add_parser("setup", help="fetch and install what is missing"); s.add_argument("--list", action="store_true"); s.add_argument("--full", nargs="?", const="all", help="fetch the files for computing words outside the dictionary: all, or small,lindner,word2color,survey"); s.add_argument("--only", help="comma-separated keys as printed by --list order: packages,model,wordnet,keha,gptcca,norm_concreteness,norm_zipf,norm_sensorimotor")
     for name in ("lookup", "text"):
         p = sub.add_parser(name); p.add_argument("target"); p.add_argument("--mode", default="assoc"); p.add_argument("--exclude"); p.add_argument("--human", action="store_true")
     a = ap.parse_args(argv); import wordcolor as wc
@@ -25,6 +25,9 @@ def _run(a, wc, sys):
     if a.cmd in (None, "serve"): wc.serve(port=getattr(a, "port", 8765), open_browser=not getattr(a, "no_browser", False))
     elif a.cmd == "doctor": sys.exit(0 if wc.doctor()["ok"] else 1)
     elif a.cmd == "setup":
+        if a.full:
+            from .full import main as full_main
+            sys.exit(full_main(None if a.full == "all" else a.full.split(",")))
         from .setup import main as setup_main
         sys.exit(setup_main(list_only=a.list, keys=set(a.only.split(",")) if a.only else None))
     elif a.cmd == "human":

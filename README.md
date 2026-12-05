@@ -87,6 +87,9 @@ against the dictionary's words recombined from the same methods. What runs where
   dictionary (10,426 senses of 2,285 words) are looked up without computing (`extra.sense_value`).
 - **Zhang's method** asks many words in one prompt, so its value for a word depends in part on the other words asked.
 - Computed values are kept in `<data folder>/computed/`, apart from the dictionary files, with the date.
+- The reference files come from the archive record: `wordcolor setup --full` fetches them (or only some parts:
+  `--full small,lindner,word2color,survey`), checks each file against its sha256 and unpacks it into `<data folder>/full/`.
+  The colour-survey answers that the Havasi method reads are fetched from their publisher (xkcd.com), not from the archive.
 - Python packages: `pip install -e ".[full]"` for the text and image groups and the gate; the language-model steps run in
   a Python with vLLM, transformers and diffusers (`WORDCOLOR_LLM_PYTHON`), which may be another environment.
 - Folders (each can be set with the variable named): `full/ngram_tables` (`WORDCOLOR_NGRAM`), `full/ref_tables`
