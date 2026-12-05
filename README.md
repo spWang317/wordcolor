@@ -1,4 +1,4 @@
-# The Combined Word–Colour Dictionary (CWCD) — module `wordcolor`, basic tier, development version
+# The Combined Word–Colour Dictionary (CWCD) — module `wordcolor`, development version
 
 A word–colour dictionary of English: for each of 36,684 words, a distribution over the 11 basic colours in two modes —
 **association** (the colours a word brings to mind) and **referent** (the colours of the thing the word names; 5,235 words) —
@@ -52,6 +52,47 @@ A word can have **no value** in different ways, and they are kept apart: `not_in
 word is not a noun naming a physical thing); `no_value` (none of the methods that take part has a value for it — this
 happens when methods are left out); `no_signal` (computed, no colour above the baseline); and, with `prefer="human"`,
 `no_human_data`. Nothing is put in the place of a missing value.
+
+## Words outside the dictionary and word senses
+A word that is not in the dictionary can be computed on your own computer: the module runs the same methods on the
+word (the published pipeline code in `pipeline/`, unchanged) and combines the results with the dictionary's own baselines
+and scales. A word sense can be computed too — picked by number, or chosen from a sentence by three language models.
+
+```python
+from wordcolor import extra
+extra.capabilities()                       # per group and mode: which methods this computer can run, and what is missing
+v = wc.lookup("durian", compute=True)      # computes the word if it is not in the dictionary (extra.compute)
+extra.compute("durian", mode="ref")        # referent mode: the gate is checked first
+extra.senses("bank")                       # the candidate senses (Open English WordNet)
+extra.compute_sense("bank", sense=1)       # one sense, by number
+extra.compute_sense("bank", context="They sat on the bank of the river.")   # the sense is chosen from the sentence
+```
+In the screen: the Setup panel shows what each group needs; a word that is not in the dictionary gets a *Compute this
+word* button; the Text tab can compute the words of a text that are not in the dictionary.
+
+A value is computed with the methods your computer can run, and says so (`n_groups`, `methods_used`, a note). Its S is read
+against the dictionary's words recombined from the same methods. What runs where:
+
+| group | association mode | referent mode | needs |
+|---|---|---|---|
+| text | Setlur, Özbal MI, Mohammad · Havasi · Özbal LSA · Word2Color | Grefenstette · Quasimodo, ViComTe | the count tables and reference files from the archive; Özbal LSA reads your own copy of the British National Corpus |
+| image | screenshot, Özbal, Rathore, Lin, comp-syn, Lindner, Hu · Text2Colors | screenshot (photo tiles) · GenColor | Google Chrome (one search page is captured per word); reference files from the archive; GenColor needs a GPU |
+| language models | Zhang, Mukherjee (three models) | Paik (three models) | a GPU with about 24 GB of memory; models are downloaded one at a time and removed after use |
+
+- **Referent gate.** A word gets a referent value only if it is a noun naming a visible physical thing. The labels come
+  from SUBTLEX-US and WordNet; where they do not decide, and for the visual strength of a word without a Lancaster
+  rating, the dictionary's estimator is used, which asks three language models (GPU, about 40 GB for the largest). Where
+  the gate cannot be checked the value is computed and the note says that the gate was not checked.
+- **Senses** are association-mode values from the image and language-model groups. The senses computed with the
+  dictionary (10,426 senses of 2,285 words) are looked up without computing (`extra.sense_value`).
+- **Zhang's method** asks many words in one prompt, so its value for a word depends in part on the other words asked.
+- Computed values are kept in `<data folder>/computed/`, apart from the dictionary files, with the date.
+- Python packages: `pip install -e ".[full]"` for the text and image groups and the gate; the language-model steps run in
+  a Python with vLLM, transformers and diffusers (`WORDCOLOR_LLM_PYTHON`), which may be another environment.
+- Folders (each can be set with the variable named): `full/ngram_tables` (`WORDCOLOR_NGRAM`), `full/ref_tables`
+  (`WORDCOLOR_REF_TABLES`), `full/lindner_ref` (`WORDCOLOR_LINDNER_REF`), `full/hu_ref` (`WORDCOLOR_HU_REF`), `full/t2c_ref`
+  (`WORDCOLOR_T2C_REF`), `full/w2c` (`WORDCOLOR_W2C`), `full/havasi_ref` (`WORDCOLOR_HAVASI`), `full/gate_estimator`
+  (`WORDCOLOR_GATE_MODELS`), the British National Corpus (`WORDCOLOR_BNC`), the pipeline code (`WORDCOLOR_PIPELINE`).
 
 ## Text
 `text_profile` uses spaCy (`en_core_web_trf`) for sentences, lemmas and parts of speech, and the English stop-word list of
@@ -139,5 +180,7 @@ recomputing the paper's tables once you have fetched the human data, and rerunni
   run where those are — set `WORDCOLOR_PROJECT`): lookup = released table; `exclude=` = the merging code run on the reduced set of methods (9 cases);
   S and U recomputed from the method values = stored; text profile = hand computation; human converters = the scoring
   inputs (only where the official files are held; values are compared, never printed); the local server.
-- Not in this release: the extra tier (words outside the dictionary, sense selection).
+- The reference files of the computed words are written by `build_ref_tables.py`, `build_lindner_ref.py`, `build_t2c_ref.py`
+  and `build_senses.py`; checks that the new-word path reproduces the stored method values are in `tests/` and, with
+  their outputs, in the project's `*_check` folders.
 - The values are CC BY-NC 4.0; the human data sets keep their own terms.

@@ -51,6 +51,7 @@ def test_text_methods_for_a_word_asked_for(work, monkeypatch):
     monkeypatch.setenv("WORDCOLOR_PIPELINE", str(work)); monkeypatch.setenv("WORDCOLOR_NGRAM", str(tables))
     assert [r["ready"] for r in X.capabilities() if r["group"] == "txt"] == [True, True]
     monkeypatch.setattr(X, "_image_state", lambda: ([], ["not in this test"], []))            # the text group alone
+    monkeypatch.setattr(X, "_own_state", lambda: ([], []))                                    # … and of it, the methods that read the count tables (the others have their own check: text_newword_check/)
     res = X._run_text(["apple", "jealousy", "durian"], "assoc", X.NGRAM_STUDIES["assoc"]); R = D.method_values("assoc")
     for s in X.NGRAM_STUDIES["assoc"]:
         for w in ("apple", "jealousy"):
@@ -210,3 +211,41 @@ def test_a_word_without_wordnet_senses_runs_nothing(monkeypatch):
     monkeypatch.setattr(X, "senses", lambda w: [])
     v = X.compute_sense("zzyzzx", context="The zzyzzx is here."); assert v["where"] == "no_senses" and v["sense"] is None
     with pytest.raises(ValueError): X.compute_sense("bank", context="12.5")
+
+def test_referent_table_methods_give_the_stored_values(work):
+    """Quasimodo and ViComTe read from the module's small tables = the stored method values (500 referent words)"""
+    if not X.ref_tables(): pytest.skip("the referent tables are not on this computer")
+    for s in ("quasimodo", "vicomte"):
+        T = pd.read_parquet(work / f"studies/ref/txt__{s}.parquet").set_index("word")[C].astype(float); ws = list(T.index[::11][:500])
+        q = X._run_text(ws, "ref", [s])[s]["q"]
+        for w in ws:
+            b = T.loc[w].to_numpy()
+            if q[w] is None: assert not np.isfinite(b).all(), (s, w)
+            else: assert np.array_equal(np.array(q[w]), b), (s, w)
+
+def test_gate_labels_of_dictionary_words_are_the_dictionary_s(work):
+    if not X._subtlex(): pytest.skip("SUBTLEX-US is not in the norms folder")
+    L = pd.read_csv(work / "norms/estimate/all_labels.csv", dtype=str, keep_default_na=False).set_index("word"); ws = list(L.index[::600])
+    lab = X._gate_call("labels", X.pipeline_dir(), X._subtlex(), *ws); tri = lambda x: "" if x is None else str(x)
+    for w in ws: assert (tri(lab[w]["noun"]), tri(lab[w]["phys"]), tri(lab[w]["joint"]), lab[w]["route"]) == tuple(L.loc[w, ["noun", "phys", "joint", "route"]]), w
+
+def test_a_word_outside_the_gate_has_no_referent_value(monkeypatch):
+    monkeypatch.setattr(X, "gate", lambda ws, progress=None: {w: dict(gate=False, basis="data") for w in ws})
+    v = X.compute_many(["zzunseeable"], "ref")["zzunseeable"]
+    assert v.status == "no_referent_value" and v.dist is None and v.basis == "data" and X.computed("zzunseeable", "ref")["status"] == "no_referent_value"
+
+def test_gate_not_checked_is_said_in_the_message(monkeypatch):
+    monkeypatch.setattr(X, "gate", lambda ws, progress=None: {w: dict(gate=None, basis=None, why="no GPU") for w in ws})
+    monkeypatch.setattr(X, "_run_text", lambda ws, mode, ms: {"grefenstette": {"q": {w: [1 / 11] * 10 + [1 / 11 + .3] for w in ws}}})
+    v = X.compute_many(["zzthing"], "ref")["zzthing"]
+    assert v.mode == "ref" and "gate could not be checked" in v.message and "no GPU" in v.message and v.basis is None
+
+def test_text2colors_from_the_module_s_generator_gives_the_stored_values(work, tmp_path):
+    """the trained generator with the vocabulary-only files = the stored method values (dictionary words asked as if new)"""
+    import subprocess, sys
+    if not X.t2c_ref() or not X._torch_python(): pytest.skip("the Text2Colors generator or torch is not on this computer")
+    T = pd.read_parquet(work / "studies/assoc/img__text2colors.parquet").set_index("word")[C].astype(float); ws = list(T.index[::61][:300]); wf = tmp_path / "w.txt"; wf.write_text("\n".join(ws) + "\n")
+    for a in (["generate", "--run", X.t2c_ref(), "--words", wf, "--out", tmp_path / "pre", "--device", "cpu"], ["table", "--pre", tmp_path / "pre", "--out", tmp_path / "t.parquet"]):
+        assert subprocess.run([sys.executable, "text2colors_run.py", *map(str, a)], cwd=str(work / "image"), capture_output=True).returncode == 0
+    A = pd.read_parquet(tmp_path / "t.parquet").set_index("word")[C].astype(float).reindex(ws)
+    assert np.array_equal(A.to_numpy(), T.loc[ws].to_numpy(), equal_nan=True) and np.isfinite(A.to_numpy()).all(1).sum() > 5

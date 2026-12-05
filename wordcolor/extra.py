@@ -7,19 +7,26 @@ group, groups averaged with the same weight. A word is computed with the methods
 methods defines the scale: S is read against the dictionary's words recombined from the same methods, so the value sits
 where `lookup(word, sources=<those methods>)` would put a dictionary word.
 
-Connected so far — association mode: the text methods that read the n-gram count tables (Setlur, Özbal MI, Mohammad)
-and the image methods that read one captured result page (screenshot, Özbal, Rathore, Lin, comp-syn); referent mode:
-Grefenstette. With a GPU, association mode also runs the language-model methods (Zhang, Mukherjee; three model
-families). The other image methods, referent-mode images and language models, and sense selection are not connected yet."""
+Association mode: the text methods that read the n-gram count tables (Setlur, Özbal MI, Mohammad), the image methods
+that read one captured result page (screenshot, Özbal, Rathore, Lin, comp-syn, Lindner) and, with a GPU, the
+language-model methods (Zhang, Mukherjee; three model families), also for word senses.
+Referent mode: the gate first (labels from the data; the dictionary's estimator where they do not decide, GPU), then
+Grefenstette, Quasimodo and ViComTe (tables), the screenshot method on the photo tiles of the captured page and, with a
+GPU, GenColor and Paik (three base models). Text2Colors (association mode) runs its trained generator on the word.
+Havasi (knowledge graph), Özbal LSA (the user's own copy of the British National Corpus) and Word2Color (trained
+models) run by their own scripts. Hu et al. reads the captured page with the network the dictionary was built with."""
 import json, os, shutil, subprocess, sys, threading, time
 from pathlib import Path
 import numpy as np
 from . import data as D
-from .core import COLOURS, GROUPS, Value, _group_baseline, _jsd, _pct, methods, resolve
+from .core import COLOURS, GROUPS, Value, _MSG, _group_baseline, _jsd, _pct, methods, resolve
 
 NGRAM_STUDIES = {"assoc": ["setlur", "ozbal_mi", "mohammad"], "ref": ["grefenstette"]}
+TABLE_STUDIES = ["quasimodo", "vicomte"]                                             # referent mode: fixed tables, a word either has a row or has no value
+OWN_STUDIES = ["havasi", "ozbal_lsa", "word2color"]                                 # association mode: each has its own material (a knowledge graph, a corpus, a trained model)
 LLM_STUDIES = ["zhang", "mukherjee"]; LLM_FAMILIES = ["qwen", "olmo", "llama"]   # association mode; a study = the mean of the three families
 PAGE_STUDIES = ["screenshot", "ozbal", "rathore", "lin2013", "compsyn", "lindner"]    # association mode, from one captured result page
+IMAGE_STUDIES = PAGE_STUDIES + ["hu2022", "text2colors"]                                      # Text2Colors reads the word itself (a trained generator), not the page
 CHROME = ["/Applications/Google Chrome.app", "/usr/bin/google-chrome", "/usr/bin/chromium", "C:/Program Files/Google/Chrome/Application/chrome.exe"]
 class ExtraMissing(RuntimeError): pass
 
@@ -34,6 +41,241 @@ def ngram_tables():
     """The word × colour count tables of the text group: WORDCOLOR_NGRAM, else <data folder>/full/ngram_tables."""
     d = Path(os.environ["WORDCOLOR_NGRAM"]).expanduser() if os.environ.get("WORDCOLOR_NGRAM") else D.data_dir() / "full" / "ngram_tables"
     return d if (d / "tables_meta.json").is_file() else None
+
+def ref_tables():
+    """The folder of the two fixed tables of the referent-mode text group (Quasimodo's hasColor rows, ViComTe's colour
+    counts; 9 MB; build_ref_tables.py, or the archive): WORDCOLOR_REF_TABLES, else <data>/full/ref_tables."""
+    d = Path(os.environ.get("WORDCOLOR_REF_TABLES") or D.data_dir() / "full" / "ref_tables")
+    return d if all((d / n).is_file() for n in ("quasimodo_hascolor.tsv", "vicomte_color-dist.jsonl")) else None
+
+def havasi_ref():
+    """(ConceptNet edges folder, NodeBox word lists, colour-survey database) for Havasi et al.: WORDCOLOR_HAVASI or
+    <data>/full/havasi_ref with edges.parquet, nodebox/ and xkcd.db; else the pipeline's own copies. None when one is missing."""
+    pipe = pipeline_dir(); d = Path(os.environ.get("WORDCOLOR_HAVASI") or D.data_dir() / "full" / "havasi_ref")
+    for cn, nb, db in ([(d, d / "nodebox", d / "xkcd.db")] + ([(pipe / "runs_server/havasi_cn", pipe / "ext/nodebox/context", pipe / "lut/ext/xkcd.db")] if pipe else [])):
+        if (cn / "edges.parquet").is_file() and (nb / "red.txt").is_file() and db.is_file(): return cn, nb, db
+    return None
+
+def w2c_ref():
+    """The folder of the Word2Color models the dictionary was built with (ten folds, 4.6 GB, from the archive):
+    WORDCOLOR_W2C, else <data>/full/w2c, else the pipeline's runs_server/w2c."""
+    pipe = pipeline_dir()
+    for d in [Path(os.environ.get("WORDCOLOR_W2C") or D.data_dir() / "full" / "w2c")] + ([pipe / "runs_server/w2c"] if pipe else []):
+        if (d / "config.json").is_file() and (d / "fold0" / "best.pt").is_file(): return d
+    return None
+
+def bnc_texts():
+    """The Texts folder of the British National Corpus (XML Edition), which the user obtains (it may not be
+    redistributed): WORDCOLOR_BNC, else <data>/full/bnc/Texts, else the pipeline's ext/bnc/Texts."""
+    pipe = pipeline_dir()
+    for d in [Path(os.environ.get("WORDCOLOR_BNC") or D.data_dir() / "full" / "bnc" / "Texts")] + ([pipe / "ext/bnc/Texts", pipe / "ext/bnc/BNC_XML/Texts"] if pipe else []):
+        if d.is_dir() and next(d.rglob("*.xml"), None): return d
+    return None
+
+def _own_state():
+    """association-mode text methods with their own material → (methods that can run, notes on the others)"""
+    ok, notes = [], []
+    if havasi_ref(): ok.append("havasi")
+    else: notes.append("havasi: needs the ConceptNet edges, the NodeBox word lists and the colour-survey database (from the archive)")
+    if bnc_texts(): ok.append("ozbal_lsa")
+    else: notes.append("ozbal_lsa: needs the British National Corpus, XML Edition, which you obtain yourself (WORDCOLOR_BNC = its Texts folder)")
+    if not w2c_ref(): notes.append("word2color: needs the trained models (4.6 GB, from the archive)")
+    elif subprocess.run([clip_python(), "-c", "import torch, transformers, pandas, pyarrow"], capture_output=True).returncode: notes.append("word2color: needs torch and transformers in the Python that runs it (WORDCOLOR_CLIP_PYTHON)")
+    else: ok.append("word2color")
+    return ok, notes
+
+def _run_own(words, studies, progress=None):
+    """Havasi, Özbal LSA and Word2Color for the words, each by the pipeline's own script → {study: {"q": …} | {"error": …}}"""
+    import pandas as pd
+    pipe = pipeline_dir(); W = work_dir() / "text"; W.mkdir(parents=True, exist_ok=True); out = {}; say = progress or (lambda *_: None)
+    wf = W / "words.txt"; wf.write_text("\n".join(words))
+    def table(f):
+        T = pd.read_parquet(f).set_index("word")[COLOURS].astype(float)
+        return {"q": {w: (None if w not in T.index or not np.isfinite(T.loc[w]).all() else [float(x) for x in T.loc[w]]) for w in words}}
+    def step(py, args, what):
+        r = subprocess.run([py, *map(str, args)], cwd=str(pipe / "text"), capture_output=True, text=True, env={**os.environ, **_wn_env()})
+        if r.returncode: raise RuntimeError(f"{what} did not finish: " + ((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1])
+        return r
+    if "havasi" in studies:
+        try:
+            say("looking the word up in the knowledge graph (Havasi)"); cn, nb, db = havasi_ref()
+            step(sys.executable, ["havasi.py", "run", "--cn", cn, "--nodebox", nb, "--survey", db, "--words", wf, "--out", W / "havasi"], "the Havasi step"); out["havasi"] = table(W / "havasi/assoc/txt__havasi.parquet")
+        except Exception as e: out["havasi"] = {"error": str(e)}
+    if "ozbal_lsa" in studies:
+        try:
+            if not bnc_texts(): raise ExtraMissing("the British National Corpus is not on this computer")
+            say("reading the corpus vectors (Özbal LSA; the first time the whole corpus is read, some minutes)")
+            r = step(sys.executable, [Path(__file__).with_name("_pipeline_text.py"), "lsa", pipe, bnc_texts(), work_dir() / "lsa_cache", *words], "the LSA step")
+            out["ozbal_lsa"] = json.loads(r.stdout.split("@@RESULT@@", 1)[1])["ozbal_lsa"]
+        except Exception as e: out["ozbal_lsa"] = {"error": str(e)}
+    if "word2color" in studies:
+        try:
+            say("asking the Word2Color models (ten folds)"); src = w2c_ref(); run = W / "w2c"; run.mkdir(exist_ok=True)   # the script writes into the model folder: a folder of links keeps the models' own folder as it is
+            shutil.copyfile(src / "config.json", run / "config.json")
+            for f in sorted(src.glob("fold*")):
+                l = run / f.name
+                if not l.exists(): os.symlink(f.resolve(), l, target_is_directory=True)
+            step(clip_python(), ["word2color.py", "predict", "--out", run, "--words", wf], "the Word2Color step"); step(clip_python(), ["word2color.py", "q", "--out", run, "--qout", W / "w2c_q"], "the Word2Color table step")
+            out["word2color"] = table(W / "w2c_q/assoc/txt__word2color.parquet")
+        except Exception as e: out["word2color"] = {"error": str(e)}
+    return out
+
+def _text_state(mode):
+    """the text methods that can run in a mode, and what is missing for the others"""
+    pipe, tables, miss = pipeline_dir(), ngram_tables(), []
+    if not pipe: return [], ["the pipeline code (the repository's pipeline/ folder)"]
+    ms = list(NGRAM_STUDIES[mode]) if tables else []
+    if not tables: miss.append("the n-gram count tables (232 MB, from the archive)")
+    if mode == "ref":
+        if ref_tables(): ms += TABLE_STUDIES
+        else: miss.append("the Quasimodo and ViComTe tables (9 MB, from the archive)")
+    else:
+        ok, notes = _own_state(); ms += ok; miss += notes
+    return ms, miss
+
+def gate_models():
+    """The folder of the referent gate's fitted estimator (stageA_*.joblib, stageB.joblib; 150 MB, from the archive):
+    WORDCOLOR_GATE_MODELS, else <data>/full/gate_estimator, else the pipeline's norms/estimate/estimator_models."""
+    pipe = pipeline_dir()
+    for d in ([Path(os.environ["WORDCOLOR_GATE_MODELS"]).expanduser()] if os.environ.get("WORDCOLOR_GATE_MODELS") else []) + [D.data_dir() / "full" / "gate_estimator"] + ([pipe / "norms" / "estimate" / "estimator_models"] if pipe else []):
+        if (d / "stageB.joblib").is_file(): return d
+    return None
+
+def _subtlex():
+    """the SUBTLEX-US file in the norms folder (Setup fetches it), or None"""
+    from .norms import NORMS, norms_dir, norm_state
+    return norms_dir() / NORMS["zipf"]["file"] if norm_state("zipf") == "present" else None
+
+def _gate_call(*args):
+    r = subprocess.run([sys.executable, str(Path(__file__).with_name("_pipeline_gate.py")), *map(str, args)], capture_output=True, text=True, env={**os.environ, **_wn_env()})
+    if "@@RESULT@@" not in r.stdout: raise RuntimeError("the referent gate step did not finish: " + (r.stderr.strip().splitlines() or ["no output"])[-1])
+    return json.loads(r.stdout.split("@@RESULT@@", 1)[1])
+
+def _wn_env():
+    try: wn = D.wordnet(); return {"WORDCOLOR_WN": str(wn.config.data_directory)}
+    except Exception: return {}
+
+def _lancaster_visual():
+    """{word: Lancaster visual strength} when the sensorimotor norms are in the norms folder (Setup fetches them), else {}"""
+    try:
+        from .norms import _load
+        return _load("sensorimotor")["visual"].dropna().to_dict()
+    except Exception: return {}
+
+def gate(words, progress=None):
+    """The referent gate, by the dictionary's rule: a noun (①) naming a physical entity (③) that is seen (② visual
+    strength). A dictionary word gets the dictionary's own decision. For a word outside it: ① and ③ from the data
+    (SUBTLEX-US, Open English WordNet); visual strength from the Lancaster norms when the word has a rating there
+    (≥ 3.5, the dictionary's rule), else from the estimator the dictionary was built with; ① / ③ where the data do not
+    decide, from the same estimator. The estimator asks three language models, so it needs the GPU.
+    → {word: {"gate": True | False | None, "basis", ...}}; None = not decided on this computer, with the reason in
+    "why". A word whose labels say "not a physical noun" is outside the gate without any estimate."""
+    ws = [_norm(w) for w in words]; out = {}
+    R = D.values("ref")
+    for w in ws:                                                            # a dictionary word: what the dictionary holds
+        d = resolve(w)[0]
+        if d is not None: out[w] = dict(gate=d in R.index, basis=(R.at[d, "basis"] if d in R.index and "basis" in R.columns else "dictionary"), dictionary_word=d)
+    new = [w for w in ws if w not in out]
+    if not new: return out
+    pipe, sub = pipeline_dir(), _subtlex()
+    miss = ([] if pipe else ["the pipeline code"]) + ([] if sub else ["the SUBTLEX-US file (Setup fetches it)"])
+    if miss: return {**out, **{w: dict(gate=None, basis=None, why="the gate needs " + " and ".join(miss)) for w in new}}
+    try: lab = _gate_call("labels", pipe, sub, *new)
+    except Exception as e: return {**out, **{w: dict(gate=None, basis=None, why=str(e)) for w in new}}
+    lanc = _lancaster_visual(); TH = 3.5
+    for w in new:
+        if lab[w]["joint"] is False: out[w] = dict(lab[w], gate=False, basis="data")
+        elif w in lanc and lanc[w] < TH: out[w] = dict(lab[w], gate=False, basis="data", visual=float(lanc[w]), cut_v=TH)          # not seen, whatever ① / ③ are
+        elif w in lanc and lab[w]["joint"] is True: out[w] = dict(lab[w], gate=True, basis="data", visual=float(lanc[w]), cut_v=TH)
+    need = [w for w in new if w not in out]
+    if need:
+        try:
+            gm = gate_models()
+            if not gm: raise ExtraMissing("the gate estimator's fitted models (150 MB, from the archive)")
+            lack = _gate_call("needs", "-", gm)                              # before any language model is downloaded
+            if lack: raise ExtraMissing("; ".join(lack))
+            ans = _gate_answers(need, progress); f = work_dir() / "gate"; f.mkdir(parents=True, exist_ok=True); f = f / "answers.json"; f.write_text(json.dumps(ans))
+            g = _gate_call("estimate", pipe, sub, gm, f, *need)["gate"]
+            for w in need:
+                o = dict(lab[w], **g[w])
+                if w in lanc:                                               # here: rated ≥ 3.5 and ① / ③ estimated
+                    o.update(visual=float(lanc[w]), cut_v=TH, gate=bool(o["p"] >= o["cut_p"]))
+                out[w] = o
+        except Exception as e:
+            for w in need: out[w] = dict(lab[w], gate=None, basis=None, why=str(e))
+    return out
+
+def _ref_gpu(cmd, words, progress, what, extra=()):
+    """one referent-mode GPU step of _pipeline_ref_llm.py, in its own folder (the same request → the same folder: a run that was stopped continues)"""
+    import hashlib
+    W = work_dir() / "ref_llm" / (cmd + "_" + hashlib.sha1(json.dumps(list(words)).encode()).hexdigest()[:12]); W.mkdir(parents=True, exist_ok=True)
+    return W, lambda: _ref_gpu_run(cmd, W, words, progress, what, extra)
+
+def _ref_gpu_run(cmd, W, words, progress, what, extra):
+    (progress or (lambda *_: None))(what)
+    r = subprocess.run([llm_python(), str(Path(__file__).with_name("_pipeline_ref_llm.py")), cmd, str(pipeline_dir()), str(W), *extra, *words], capture_output=True, text=True)
+    if "@@RESULT@@" not in r.stdout: raise RuntimeError(f"{what}: the step did not finish: " + (r.stderr.strip().splitlines() or ["no output"])[-1])
+    return json.loads(r.stdout.split("@@RESULT@@", 1)[1])
+
+def _gate_answers(words, progress=None):
+    """the three language models' answers to the estimator's two rating questions → {model: {word: {vis_expected, phys_p_yes}}}"""
+    miss = _llm_state_ref("gate")
+    if miss: raise ExtraMissing("the gate estimator's three language models, which need " + "; ".join(miss))
+    _, run = _ref_gpu("gate", words, progress, "asking the gate estimator's three language models (a model not on this computer is downloaded first: 14, 14 and 28 GB, one at a time)")
+    res = run()
+    if res["errors"]: raise RuntimeError("; ".join(res["errors"].values()))
+    return res["answers"]
+
+def _run_paik(words, progress=None):
+    """Paik et al. for the words → {"paik": {word: r~ | None}} (the mean over the three families, as in the dictionary)"""
+    W, run = _ref_gpu("paik", words, progress, "asking the three base language models (Paik; a model not on this computer is downloaded first: 15, 27 and 15 GB, one at a time)", (",".join(LLM_FAMILIES),))
+    r = subprocess.run([sys.executable, str(Path(__file__).with_name("_pipeline_text.py")), "countability", str(pipeline_dir()), str(ngram_tables()), str(W / "countability.tsv"), *words], capture_output=True, text=True)
+    if r.returncode: raise RuntimeError("the countability table could not be built: " + (r.stderr.strip().splitlines() or ["no output"])[-1])
+    res = run(); bad = [f for f in LLM_FAMILIES if "error" in res.get(f, {"error": 1})]
+    if bad: raise RuntimeError("; ".join(res[f]["error"] for f in bad if f in res) or "a model family is missing")
+    return llm_studies(res, words, "ref", studies=["paik"])
+
+def _llm_state_ref(part="paik"):
+    """what is missing for the referent-mode language-model steps (part: "gate" = the estimator's three models, "paik")"""
+    pipe = pipeline_dir()
+    if not pipe: return ["the pipeline code (the repository's pipeline/ folder)"]
+    if not shutil.which("nvidia-smi"): return ["a GPU (NVIDIA, about 40 GB of memory for the largest of the three models)" if part == "gate" else "a GPU (NVIDIA, about 24 GB of memory)"]
+    miss = []; need_mem = 36000 if part == "gate" else 20000
+    if not (pipe / "llm" / "pins.json").is_file(): miss.append("the pinned model versions (pipeline/work/llm/pins.json)")
+    if part == "gate" and not (pipe / "norms/estimate/llm_input_all/fewshot.json").is_file(): miss.append("the estimator's example words (pipeline/work/norms/estimate/llm_input_all/fewshot.json)")
+    if part == "gate" and not (pipe / "design/spec/frozen.json").is_file(): miss.append("the recorded model versions (pipeline/work/design/spec/frozen.json)")
+    if part == "paik" and not ngram_tables(): miss.append("the n-gram count tables (Paik's countability rule reads them)")
+    if part == "paik":
+        r = subprocess.run([sys.executable, "-c", "import inflect"], capture_output=True, text=True)
+        if r.returncode: miss.append("the inflect package (Paik's plural forms; the dictionary used inflect 7.5.0)")
+    try:
+        g = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=30).stdout.split()
+        if g and max(int(x) for x in g) < need_mem: miss.append(f"a GPU with about {need_mem // 1000} GB of memory (the largest here has {max(int(x) for x in g) // 1000} GB)")
+    except Exception: pass
+    mods = "transformers, torch" if part == "gate" else "vllm, pandas, pyarrow, scipy"
+    r = subprocess.run([llm_python(), "-c", f"import {mods}, shutil, json, os, huggingface_hub as h; from huggingface_hub import constants as c; os.makedirs(c.HF_HUB_CACHE, exist_ok=True); "
+                        "print(json.dumps(dict(token=bool(h.get_token()), free=shutil.disk_usage(c.HF_HUB_CACHE).free / 2**30, cache=c.HF_HUB_CACHE)))"], capture_output=True, text=True)
+    if r.returncode: return miss + [("transformers and torch" if part == "gate" else "vLLM") + " in the Python that runs the models (WORDCOLOR_LLM_PYTHON)"]
+    st = json.loads(r.stdout.strip().splitlines()[-1]); need = 33 if part == "gate" else 31       # the largest model of the step (Qwen2.5-14B-Instruct 29.5 GB; OLMo-2 base 27.2 GB) + 3 GB
+    if st["free"] < need: miss.append(f"about {need} GB of free disk space under {st['cache']} ({st['free']:.0f} GB free; models are downloaded one at a time and removed after use)")
+    if part == "paik" and not st["token"]: miss.append("a Hugging Face login (hf auth login) with an account that has accepted the licence of meta-llama/Llama-3.1-8B")
+    return miss
+
+def hu_ref():
+    """The folder for Hu et al.: the network the dictionary was built with (final.pt), pts_in_hull.npy, and U^2-Net
+    (u2net.pth, U-2-Net/model/u2net.py) — about 300 MB, from the archive: WORDCOLOR_HU_REF, else <data>/full/hu_ref."""
+    d = Path(os.environ.get("WORDCOLOR_HU_REF") or D.data_dir() / "full" / "hu_ref")
+    return d if all((d / f).is_file() for f in ("final.pt", "pts_in_hull.npy", "u2net.pth", "U-2-Net/model/u2net.py")) else None
+
+def t2c_ref():
+    """The folder of the Text2Colors generator the dictionary was built with (13 MB; build_t2c_ref.py, or the archive):
+    WORDCOLOR_T2C_REF, else <data>/full/t2c_ref. None when it is not there."""
+    d = Path(os.environ.get("WORDCOLOR_T2C_REF") or D.data_dir() / "full" / "t2c_ref")
+    return d if (d / "data/Color-Hex-vf.pth").is_file() and any((d / "models/TPN").glob("*_G_encoder.ckpt")) else None
+
+def _torch_python():
+    """True when the Python of the tile filter / Text2Colors (clip_python) has torch and the image packages"""
+    return subprocess.run([clip_python(), "-c", "import torch, PIL, pandas, pyarrow, skimage, scipy"], capture_output=True, text=True).returncode == 0
 
 def lindner_ref():
     """The folder of the Lindner reference (every dictionary tile's colour-bin shares, about 3 GB; build_lindner_ref.py,
@@ -91,11 +333,11 @@ def _run_llm(words, progress=None, senses=None):
     ids = [f"{w}|{c['synset']}" for w, cs in S.get("candidates", {}).items() for c in cs]
     return dict(words=llm_studies(res, words) if words else {}, senses=llm_studies(res, ids, suffix="_senses") if ids else {}, choices=S.get("choices", []))
 
-def llm_studies(res, words, mode="assoc", suffix=""):
+def llm_studies(res, words, mode="assoc", suffix="", studies=None):
     """the families' 11-colour tables → per study and word, the mean over families of r~ (a family without a value for
     the word is left out of the mean, as in the dictionary; no family with a value → None)"""
     out = {}
-    for s in LLM_STUDIES:
+    for s in studies or LLM_STUDIES:
         out[s] = {}
         for w in words:
             rs = [residual(mode, f"llm__{s}__{f}", res[f][s + suffix].get(w)) for f in LLM_FAMILIES]; rs = [x for x in rs if x is not None]
@@ -121,30 +363,90 @@ def _image_state():
         lack = [q for q in paths if not (pipe / q).exists()]
         if lack: notes.append(f"{m}: needs " + ", ".join(lack))
         else: ok.append(m)
+    if not hu_ref(): notes.append("hu2022: needs the trained network and U^2-Net (about 300 MB, from the archive)")
+    elif not _torch_python() or subprocess.run([clip_python(), "-c", "import cv2"], capture_output=True).returncode: notes.append("hu2022: needs torch, scikit-image and OpenCV (opencv-python-headless) in the Python that runs it (WORDCOLOR_CLIP_PYTHON)")
+    else: ok.append("hu2022")
+    if not t2c_ref(): notes.append("text2colors: needs the trained generator (13 MB, from the archive)")
+    elif not (pipe / "ext/text2colors/Text2Colors/solver.py").is_file(): notes.append("text2colors: needs the authors' code (pipeline/work/ext/text2colors/Text2Colors)")
+    elif not _torch_python(): notes.append("text2colors: needs torch and scikit-image in the Python that runs it (WORDCOLOR_CLIP_PYTHON)")
+    else: ok.append("text2colors")
     if lindner_ref(): ok.append("lindner")
     else: notes.append("lindner: needs the reference of all dictionary tiles (about 3 GB, from the archive)")
-    return ([m for m in PAGE_STUDIES if m in ok] if not miss else []), miss, notes
+    return ([m for m in IMAGE_STUDIES if m in ok] if not miss else []), miss, notes
+
+def clip_python():
+    """The Python that runs the referent tile filter (it needs torch and open_clip): WORDCOLOR_CLIP_PYTHON, else the Python the module runs in."""
+    return os.environ.get("WORDCOLOR_CLIP_PYTHON") or sys.executable
+
+def _clip_device():
+    """"cuda" / "cpu" when the tile filter can run, else None"""
+    r = subprocess.run([clip_python(), "-c", "import torch, open_clip, PIL, pandas; print('cuda' if torch.cuda.is_available() else 'cpu')"], capture_output=True, text=True)
+    return r.stdout.strip().splitlines()[-1] if r.returncode == 0 and r.stdout.strip() else None
+
+def _image_state_ref():
+    """referent mode: the screenshot method on the photo tiles of the same result page (the tile filter needs open_clip)"""
+    ms, miss, _ = _image_state(); ok, notes, lack = [], [], []
+    if "screenshot" not in ms: lack += miss or ["the capture steps"]
+    elif not _clip_device(): lack.append("torch and open_clip (open_clip_torch 4.2.1) for the photo-tile filter; its weights (1.7 GB) are downloaded at the first use")
+    else: ok.append("screenshot")
+    g = _gencolor_state()
+    if not g: ok.append("gencolor")
+    if ok: notes += [f"{m}: needs {'; '.join(w)}" for m, w in (("screenshot", lack), ("gencolor", g)) if w]; return ok, [], notes
+    return [], lack + g, []
+
+def _gencolor_state():
+    """what is missing for GenColor (image generation on the GPU)"""
+    pipe = pipeline_dir()
+    if not pipe: return ["the pipeline code"]
+    if not shutil.which("nvidia-smi"): return ["a GPU for GenColor (NVIDIA, about 24 GB of memory)"]
+    r = subprocess.run([llm_python(), "-c", "import diffusers, transformers, torch, torchvision, skimage, sklearn, scipy, pandas, shutil, json, huggingface_hub as h; from huggingface_hub import constants as c; import os; os.makedirs(c.HF_HUB_CACHE, exist_ok=True); "
+                        "print(json.dumps(dict(token=bool(h.get_token()), free=shutil.disk_usage(c.HF_HUB_CACHE).free / 2**30, cache=c.HF_HUB_CACHE)))"], capture_output=True, text=True)
+    if r.returncode: return ["diffusers, transformers, torchvision, scikit-image and scikit-learn in the Python that runs the models (WORDCOLOR_LLM_PYTHON)"]
+    st = json.loads(r.stdout.strip().splitlines()[-1]); miss = []
+    if not st["token"]: miss.append("a Hugging Face login with an account that has accepted the licence of stabilityai/stable-diffusion-3-medium-diffusers")
+    if st["free"] < 25: miss.append(f"about 25 GB of free disk space under {st['cache']} ({st['free']:.0f} GB free) for the image models of GenColor")
+    return miss
+
+def _run_gencolor(words, progress=None):
+    """GenColor for the words (50 generated images each) → {"q": {word: [11 numbers] | None}}"""
+    W, run = _ref_gpu("gencolor", words, progress, "generating 50 images per word (GenColor; the image models, about 20 GB, are downloaded first when they are not on this computer)")
+    res = run()
+    if "error" in res: raise RuntimeError(res["error"])
+    r = subprocess.run([llm_python(), str(Path(__file__).with_name("_pipeline_ref_llm.py")), "gencolor_q", str(pipeline_dir()), res["folder"], *words], capture_output=True, text=True)
+    if "@@RESULT@@" not in r.stdout: raise RuntimeError("the GenColor table step did not finish: " + (r.stderr.strip().splitlines() or ["no output"])[-1])
+    return {"q": json.loads(r.stdout.split("@@RESULT@@", 1)[1])}
+
+def _run_image_ref(words, studies, progress=None):
+    """referent-mode image group: the photo tiles of the captured page, and GenColor; one method that stops does not stop the other"""
+    out = {}
+    if "screenshot" in studies:
+        try: out.update(_run_image(words, ["screenshot"], progress, "ref"))
+        except Exception as e: out["screenshot"] = {"error": str(e)}
+    if "gencolor" in studies:
+        try: out["gencolor"] = _run_gencolor(words, progress)
+        except Exception as e: out["gencolor"] = {"error": str(e)}
+    return out
 
 def capabilities():
     """What this computer can compute for a new word: one row per group and mode — the methods that can run, what is
     missing, and which methods of the group are left out."""
-    pipe, tables = pipeline_dir(), ngram_tables(); rows = []
+    rows = []
     for mode in ("assoc", "ref"):
-        miss = ([] if pipe else ["the pipeline code (the repository's pipeline/ folder)"]) + ([] if tables else ["the n-gram count tables (232 MB, from the archive)"])
-        rows.append(dict(group="txt", mode=mode, methods=NGRAM_STUDIES[mode] if not miss else [], ready=not miss, missing=miss, notes=[]))
+        ms, miss = _text_state(mode)
+        rows.append(dict(group="txt", mode=mode, methods=ms, ready=bool(ms), missing=miss, notes=[f"not run: {m}" for m in miss] if ms else []))
         if mode == "assoc":
             ms, miss, notes = _image_state(); rows.append(dict(group="img", mode=mode, methods=ms, ready=bool(ms), missing=miss, notes=notes))
-        else: rows.append(dict(group="img", mode=mode, methods=[], ready=False, missing=["not connected yet"], notes=[]))
+        else: ms, miss, notes = _image_state_ref(); rows.append(dict(group="img", mode=mode, methods=ms, ready=bool(ms), missing=miss, notes=notes))
         if mode == "assoc":
             miss = _llm_state(); rows.append(dict(group="llm", mode=mode, methods=LLM_STUDIES if not miss else [], ready=not miss, missing=miss, notes=[]))
-        else: rows.append(dict(group="llm", mode=mode, methods=[], ready=False, missing=["not connected yet"], notes=[]))
+        else: miss = _llm_state_ref("paik"); rows.append(dict(group="llm", mode=mode, methods=["paik"] if not miss else [], ready=not miss, missing=miss, notes=[]))
     return rows
 
 def _step(args, cwd, what):
     r = subprocess.run([pipeline_python(), *map(str, args)], cwd=str(cwd), capture_output=True, text=True)
     if r.returncode: raise RuntimeError(f"{what} did not finish: " + ((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1])
 
-def _run_image(words, studies, progress=None):
+def _run_image(words, studies, progress=None, mode="assoc"):
     """Capture one result page per word (words already captured are not captured again), run the pipeline's image steps
     on the captures, and return {study: {word: [11 numbers] | None}}. The captures stay in work_dir()/image/shots."""
     import pandas as pd
@@ -153,6 +455,11 @@ def _run_image(words, studies, progress=None):
     say("capturing the result page" + ("s" if len(words) > 1 else "")); _step(["capture.py", "--words", ",".join(w.replace(" ", "_") for w in words), "--out", W / "shots"], cap, "the capture")
     say("reading the page"); _step(["extract.py", "--roots", W / "shots", "--out", W / "pre", "--workers", 2], img, "the extraction")
     args = ["to_q.py", "--pre", W / "pre", "--out", W / "studies"]
+    if mode == "ref":                                                       # the photo tiles of the same page: tile filter, then the pooled value of the tiles it keeps
+        say("choosing the photo tiles"); rw = W / "referent_words.txt"; rw.write_text("\n".join(w.replace(" ", "_") for w in words) + "\n")
+        r = subprocess.run([clip_python(), "clip_tiles.py", "--roots", str(W / "shots"), "--out", str(W / "clip"), "--device", _clip_device() or "cpu", "--words", str(rw)], cwd=img, capture_output=True, text=True)
+        if r.returncode: raise RuntimeError("the photo-tile step stopped: " + (r.stderr.strip().splitlines() or ["no output"])[-1])
+        args += ["--clip", W / "clip", "--roots", W / "shots", "--referent-words", rw]
     if "lin2013" in studies:
         _step(["lin2013.py", "hist", "--roots", W / "shots", "--out", W / "pre_lin", "--workers", 2], img, "the Lin et al. step")
         _step(["lin2013.py", "p", "--pre", W / "pre_lin", "--model", pipe / "ext/c3/c3_data.json", "--out", W / "lin.parquet"], img, "the Lin et al. step"); args += ["--lin", W / "lin.parquet"]
@@ -163,8 +470,24 @@ def _run_image(words, studies, progress=None):
         _step([Path(__file__).with_name("_pipeline_lindner.py"), pipe, lindner_ref(), W / "pre", W / "lindner", *[w.replace(" ", "_") for w in words]], img, "the Lindner step")
         args += ["--lindner", W / "lindner"]
     say("turning colours into the 11 colour terms"); _step(args, img, "the table step"); out = {}
-    for s in studies:
-        f = W / "studies" / "assoc" / f"img__{s}.parquet"
+    if "hu2022" in studies:                                                 # the dictionary's network read out on this page
+        try:
+            say("reading the page with the colorization network (Hu)")
+            r = subprocess.run([clip_python(), str(Path(__file__).with_name("_pipeline_hu.py")), str(pipe), str(hu_ref()), str(W / "shots"), str(W / "hu"), *words], capture_output=True, text=True)
+            if "@@RESULT@@" not in r.stdout: raise RuntimeError(((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1])
+            out["hu2022"] = {"q": json.loads(r.stdout.split("@@RESULT@@", 1)[1])}
+        except Exception as e: out["hu2022"] = {"error": f"the Hu step did not finish: {e}"}
+    if "text2colors" in studies:                                            # the word itself → 10 palettes from the trained generator; a word with a token the generator never saw has no value
+        try:
+            wf = W / "t2c_words.txt"; wf.write_text("\n".join(words) + "\n")
+            for a in (["generate", "--run", t2c_ref(), "--words", wf, "--out", W / "t2c_pre", "--device", "cpu"], ["table", "--pre", W / "t2c_pre", "--out", W / "t2c.parquet"]):
+                r = subprocess.run([clip_python(), "text2colors_run.py", *map(str, a)], cwd=str(img), capture_output=True, text=True)
+                if r.returncode: raise RuntimeError(((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1])
+            T = pd.read_parquet(W / "t2c.parquet").set_index("word")[COLOURS].astype(float)
+            out["text2colors"] = {"q": {w: (None if w not in T.index or not np.isfinite(T.loc[w]).all() else [float(x) for x in T.loc[w]]) for w in words}}
+        except Exception as e: out["text2colors"] = {"error": f"the Text2Colors step did not finish: {e}"}
+    for s in [s for s in studies if s not in ("text2colors", "hu2022")]:
+        f = W / "studies" / mode / f"img__{s}.parquet"
         if not f.is_file(): out[s] = {"error": "the step wrote no table"}; continue
         T = pd.read_parquet(f).set_index("word")[COLOURS].astype(float)
         out[s] = {"q": {w: (None if w.replace(" ", "_") not in T.index or not np.isfinite(T.loc[w.replace(" ", "_")]).all() else [float(x) for x in T.loc[w.replace(" ", "_")]]) for w in words}}
@@ -172,11 +495,13 @@ def _run_image(words, studies, progress=None):
 
 def _run_text(words, mode, studies):
     pipe, tables = pipeline_dir(), ngram_tables()
-    if not pipe or not tables: raise ExtraMissing("Computing a new word with the text group needs " + " and ".join(capabilities()[0]["missing"]) + ".")
-    r = subprocess.run([sys.executable, str(Path(__file__).with_name("_pipeline_text.py")), str(pipe), str(tables), mode, ",".join(studies), *words],
-                       capture_output=True, text=True)
+    if not pipe or not studies: raise ExtraMissing("Computing a new word with the text group needs " + " and ".join(_text_state(mode)[1]) + ".")
+    own = [s for s in studies if s in OWN_STUDIES]; studies = [s for s in studies if s not in OWN_STUDIES]; more = _run_own(words, own) if own else {}
+    if not studies: return more
+    r = subprocess.run([sys.executable, str(Path(__file__).with_name("_pipeline_text.py")), str(pipe), str(tables or ""), mode, ",".join(studies), *words],
+                       capture_output=True, text=True, env={**os.environ, "WORDCOLOR_REF_TABLES": str(ref_tables() or "")})
     if "@@RESULT@@" not in r.stdout: raise RuntimeError("the pipeline's text step did not finish: " + (r.stderr.strip().splitlines() or ["no output"])[-1])
-    return json.loads(r.stdout.split("@@RESULT@@", 1)[1])
+    return {**json.loads(r.stdout.split("@@RESULT@@", 1)[1]), **more}
 
 def residual(mode, unit, q):
     """One method's distribution for a word → r~: baseline removed, on the method's scale. None (no value) stays None."""
@@ -218,7 +543,18 @@ def compute_many(words, mode="assoc", progress=None):
     caps = {r["group"]: r for r in capabilities() if r["mode"] == mode}; study_r, notes = {}, []; say = progress or (lambda *_: None)
     if not any(r["ready"] for r in caps.values()):
         raise ExtraMissing("Nothing can be computed on this computer yet. Missing: " + "; ".join(f"{g}: {', '.join(r['missing'])}" for g, r in caps.items()))
-    for g, run in (("txt", lambda ms: _run_text(ws, mode, ms)), ("img", lambda ms: _run_image(ws, ms, progress))):
+    out, basis = {}, {}
+    if mode == "ref":                                                       # the gate first: a word outside it has no referent value, as in the dictionary
+        say("checking the referent gate"); G = gate(ws, progress)
+        for w in list(ws):
+            g = G[w]
+            if g["gate"] is False:
+                out[w] = Value(word=w, mode=mode, status="no_referent_value", query=w, source="computed_here", basis=g["basis"], message=_MSG["no_referent_value"].format(w=w)); _keep(out[w]); ws.remove(w)
+            elif g["gate"] is None: notes.append(f"The referent gate could not be checked on this computer, so the value is given whatever the gate would say (the check needs {g['why'].replace('the gate needs ', '')})")
+            else: basis[w] = g["basis"]
+        notes = list(dict.fromkeys(notes))
+        if not ws: return out
+    for g, run in (("txt", lambda ms: _run_text(ws, mode, ms)), ("img", lambda ms: _run_image(ws, ms, progress) if mode == "assoc" else _run_image_ref(ws, ms, progress))):
         r = caps[g]
         if not r["ready"]: notes.append(f"{g} group not run ({'; '.join(r['missing'])})"); continue
         if g == "txt": say("looking the word" + ("s" if len(ws) > 1 else "") + " up in the book counts")
@@ -230,13 +566,14 @@ def compute_many(words, mode="assoc", progress=None):
         notes += r["notes"]
     r = caps["llm"]
     if r["ready"]:
-        try: study_r.update(_run_llm(ws, progress)["words"]); notes.append("Zhang's value for a word depends in part on the other words asked in the same prompt")
+        try:
+            if mode == "ref": study_r.update(_run_paik(ws, progress))
+            else: study_r.update(_run_llm(ws, progress)["words"]); notes.append("Zhang's value for a word depends in part on the other words asked in the same prompt")
         except Exception as e: notes.append(f"llm group not run ({e})")
     else: notes.append(f"llm group not run ({'; '.join(r['missing'])})")
     if not study_r: raise ExtraMissing("No method could be run: " + "; ".join(notes))
-    out = {}
     for w in ws:
-        v, raw = _value(w, mode, {s: study_r[s][w] for s in study_r}, "Computed on this computer", notes); _keep(v, raw); out[w] = v
+        v, raw = _value(w, mode, {s: study_r[s][w] for s in study_r}, "Computed on this computer", notes); v.basis = basis.get(w); _keep(v, raw); out[w] = v
     return out
 
 def _value(w, mode, sr, how, notes=(), source="computed_here"):

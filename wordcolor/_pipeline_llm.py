@@ -247,7 +247,7 @@ def on_disk_gb(repo):
 def fetch(repo, rev):
     from huggingface_hub import snapshot_download
     d = model_dir(repo)
-    if not any(d.glob("snapshots/*/*.safetensors")):                                 # only a model whose weights were not here before
+    if not any(f.exists() for f in d.glob("snapshots/*/*.safetensors")):             # only a model whose weights were not here before (a link whose file is gone is not a weight)
         d.mkdir(parents=True, exist_ok=True); (d / MARK).write_text("this model was downloaded by wordcolor and is removed after use\n")
     snapshot_download(repo, revision=rev, allow_patterns=PATTERNS, ignore_patterns=SKIP)
 def drop(repo):
@@ -293,6 +293,10 @@ def _why(out, fam):
     return f" — last line of {f.name}: {lines[-1][:300]}" if lines else ""
 
 def run(work, out, fams, words):
+    import fcntl
+    out.mkdir(parents=True, exist_ok=True); lock = open(out / ".running", "w")       # one run per out folder; the lock ends with the process
+    try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: raise SystemExit(f"another run is already working in {out}: wait for it to finish, or stop it first")
     prepare(work, out, words); llm, C = _pipeline(work); import mukherjee as M
     k = int(os.environ.get("WORDCOLOR_LLM_K", 300)); mock = os.environ.get("WORDCOLOR_LLM_ENGINE") == "mock"
     for fam in fams:

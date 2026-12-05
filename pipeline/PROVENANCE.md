@@ -64,6 +64,7 @@ under `results/` and in `work/lut/data/eval_mylonas_*.md`.
 | `work/norms/estimate/search_combine.py` | `905ff7e95389f5b805c89cdfa4424e14dadedcfdb38910a40307afeecd6485b8` | the same file |
 | `work/norms/estimate/gate_alternatives.py` | `a1b09c270340e2e008eaf2ba792fad75973203d73b389b1900c3bb8ad3fe8050` | the same file |
 | `work/norms/estimate/llm_norms.py` | `f77006638e131ff6edc999444f9ec0c9c3561e551b772510ebfecc78803fdc32` | the same file |
+| `work/norms/estimate/llm_input_all/fewshot.json` | `b68ad52941e4ee6133a1b294804e641be479fe718a49169ab8d7df22f934394b` | the same file |
 | `work/norms/estimate/run_llms_server.sh` | `dc8994c61c90dbae4056277644cdd6e4a2227deea5699410eed9d98eaf211cae` | the same file |
 | `work/norms/estimate/run_llms_add_server.sh` | `69ec8994fa6faddd7b7f512514ac0827c9c0dbda82076f30ef460ec98f362680` | `9bbcfa6266481deae6288fe3fb19c11461f775c62c34e1a756546f2781f7a2d7` |
 | `work/norms/estimate/run_llms_add2_server.sh` | `3ae65f444c7fd1a74cc489f1a48d1c73e123e2484840fc4aea0863f972b3a5cb` | `8b97757e481913e3fe55b78722c1829a11a809602a825ac22f3c4e9605fbf307` |
@@ -166,3 +167,4 @@ under `results/` and in `work/lut/data/eval_mylonas_*.md`.
 | `work/pilot/keha_half.csv` | `b86accf9e922d3bc776d5b83854f2a13cd21415ed6a092879706d9e9fde25c28` | the same file |
 | `work/llm/restore_sense_choices.py` | `f848224909f4a7387c9567eed76f34d40468a50faa18a108d0c2dc82cad6728f` | the same file |
 | `work/llm/pins.json` | `d7f1006b4e7091dad3b77ad22e5720383a41e06ca21e585b4db2b58a77718109` | the same file |
+| `work/llm/sense_all_items.csv` | `ca7ede1180cec4b694d16caafaef4523054cc0166aa500c37d5d3d51e651b999` | the same file |
