@@ -14,6 +14,6 @@ from .plot import plot
 from .doctor import doctor
 from .server import serve
 
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0"
 __all__ = ["COLOURS", "GROUPS", "Value", "lookup", "lookup_many", "methods", "table", "text_profile", "human_status",
            "join_human", "human_values", "join_norms", "plot", "doctor", "serve"]

@@ -78,7 +78,7 @@ for f in ["default_train.jsonl", "default_validation.jsonl", "default_test.jsonl
     "The module converts these files on the user's computer (object names are linked to dictionary words; ratings are\n"
     "turned into shares over the 11 colours). The public page shows the converted values.\n")
 
-meta["built"] = pd.Timestamp.now().strftime("%Y-%m-%d"); meta["data_version"] = "0.1.0.dev"
+meta["built"] = pd.Timestamp.now().strftime("%Y-%m-%d"); meta["data_version"] = "0.1.0"
 (OUT / "meta.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False))
 names = ["values_assoc.parquet", "values_ref.parquet", "methods_assoc.parquet", "methods_ref.parquet", "meta.json", "lut_merged.npz", "colour_names.csv"]
 names += [n for n in ["senses_assoc.parquet"] if (OUT / n).exists()]      # written by build_senses.py (run it again after this script: it uses B · m0 of meta.json)

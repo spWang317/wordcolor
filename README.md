@@ -1,4 +1,4 @@
-# The Combined Word–Colour Dictionary (CWCD) — module `wordcolor`, development version
+# The Combined Word–Colour Dictionary (CWCD) — module `wordcolor`
 
 A word–colour dictionary of English: for each of 36,684 words, a distribution over the 11 basic colours in two modes —
 **association** (the colours a word brings to mind) and **referent** (the colours of the thing the word names; 5,235 words) —

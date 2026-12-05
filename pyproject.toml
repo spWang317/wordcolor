@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wordcolor"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "The Combined Word–Colour Dictionary (CWCD): colour distributions for 36,684 English words combined from 21 published methods; lookup, recombination, text profiles and a local Word | Text screen"
 readme = "README.md"
 requires-python = ">=3.10"
