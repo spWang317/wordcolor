@@ -204,7 +204,7 @@ footer{font-size:.82rem;color:var(--muted);max-width:75ch}
           <div class="card" id="cardN" hidden><h2>Respondents</h2><div id="Nlist" style="display:flex;flex-direction:column;gap:4px"></div></div>
           <div class="card" id="cardA" hidden><h2>Agreement with the computed value</h2><div class="row"><span class="big num" id="A"></span><span class="small">1 − JSD</span></div><div class="meter"><i id="Am"></i></div><div class="small" id="Anote"></div></div>
           <div class="card" id="cardS"><h2>S — how distinct the colour association is</h2><div class="row"><span class="big num" id="S"></span><span class="small" id="Sp"></span></div><div class="meter"><i id="Sm"></i></div></div>
-          <div class="card" id="cardU"><h2>U — agreement among the three groups</h2><div class="row"><span class="big num" id="U"></span><span class="small" id="Up"></span></div><div class="meter"><i id="Um"></i></div></div>
+          <div class="card" id="cardU"><h2>U — agreement among the three groups</h2><div class="row"><span class="big num" id="U"></span><span class="small" id="Up"></span></div><div class="meter"><i id="Um"></i></div><label class="small" style="display:block;margin-top:.45rem">Read U where S is above <input id="uMinS" type="number" step="0.1" value="0" style="width:4.6em;font:inherit;padding:.05rem .25rem" aria-label="S level above which U is read"></label></div>
         </div>
       </div>
 
@@ -293,6 +293,8 @@ function paint(word,p,sp,up,cvId,inId){const cv=$(cvId||"cv"),x=cv.getContext("2
   for(const [v,c] of order.slice(1)){if(v<.02)continue;const n=Math.max(1,Math.round(v*(5+26*sc)));for(let i=0;i<n;i++){const R=Math.sqrt(v/n)*W*.62;x.beginPath();x.fillStyle=COL[c][1];x.globalAlpha=.92;x.arc(r()*W,r()*H,R,0,7);x.fill()}}
   const v0=order[0][0];const n0=Math.round(v0*6);for(let i=0;i<n0;i++){x.beginPath();x.fillStyle=COL[order[0][1]][1];x.globalAlpha=.9;x.arc(r()*W,r()*H,Math.sqrt(v0/Math.max(n0,1))*W*.4,0,7);x.fill()}
   x.globalAlpha=1;const k=Math.max(.1,Math.sqrt(sp))*100,b=$(inId||"inner");b.style.width=k+"%";b.style.height=k+"%";b.style.borderRadius=(4+13*k/100)+"px"}
+function uMin(){let v=NaN;try{v=parseFloat(localStorage.getItem("wc_u_min_s"))}catch(e){}return isFinite(v)?v:0}
+function uWhy(){const m=uMin();return m===0?"S is at or below an ordinary word":"S is at or below the level you set ("+m+")"}
 function show(word,keep){if(!keep)$("spell").hidden=true;if(vw!=="word"){if(IDX.has(word))cur=word;return}const i=IDX.get(word);$("mA").setAttribute("aria-pressed",want==="assoc");$("mR").setAttribute("aria-pressed",want==="ref");$("sC").setAttribute("aria-pressed",src==="comp");$("sH").setAttribute("aria-pressed",src==="human");
   if(i==null){if(!word)return;const am=american(word);if(am){$("spell").hidden=false;$("spell").textContent="“"+word+"” is shown under its American spelling, “"+am+"”.";return show(am,true)}$("spell").hidden=true;$("msg").hidden=true;$("view").hidden=false;$("nonebox").hidden=false;$("body").hidden=true;$("q").value=word;$("nw").textContent=word;$("nt").textContent="is not in the dictionary";$("nchips").innerHTML="";$("np").textContent="The dictionary holds 36,684 words. Check the spelling (the dictionary uses American spelling), or type another word.";compCheck(word);return}
   cur=word;$("msg").hidden=true;$("view").hidden=false;$("q").value=word;try{history.replaceState(null,"","#"+word)}catch(e){}
@@ -312,7 +314,7 @@ function show(word,keep){if(!keep)$("spell").hidden=true;if(vw!=="word"){if(IDX.
   if(p){paint(word+mode+(useH?"h":""),p,useH?1:viv,useH?null:up);$("topdot").style.background=COL[ord[0][1]][1];$("topname").textContent=COL[ord[0][1]][0];$("topval").textContent=(ord[0][0]*100).toFixed(0)+"%";
     $("top3").textContent="Next: "+ord.slice(1,3).map(o=>COL[o[1]][0]+" "+(o[0]*100).toFixed(0)+"%").join(" · ")}
   $("S").textContent=(S>0?"+":"")+S.toFixed(2);$("Sp").textContent="top "+Math.max(.1,(1-sp)*100).toFixed(sp>.99?1:0)+"%";$("Sm").style.width=(sp*100)+"%";
-  $("U").textContent=U==null?"—":U.toFixed(2);$("Up").textContent=U==null?"not computed":(S==null||S<=0)?"S is at or below an ordinary word — not interpreted":"top "+Math.max(.1,(1-up)*100).toFixed(up>.99?1:0)+"%";$("Um").style.width=U==null?"0":(up*100)+"%";
+  $("U").textContent=U==null?"—":U.toFixed(2);$("Up").textContent=U==null?"not computed":(S==null||S<=uMin())?uWhy()+" — not interpreted":"top "+Math.max(.1,(1-up)*100).toFixed(up>.99?1:0)+"%";$("Um").style.width=U==null?"0":(up*100)+"%";
   
   for(const [id,on] of [["cardS",!useH],["cardU",!useH],["cardN",useH],["cardA",useH]])$(id).hidden=!on;
   if(useH){$("Nlist").innerHTML=(one?[one]:H.rows).map(r=>'<div class="row"><span>'+r[0].label.split(" (")[0]+'</span><span class="num">'+(r[2]?"n = "+r[2]:"n not given")+"</span></div>").join("");
@@ -460,7 +462,7 @@ async function extraLoad(){try{EXTRAALL=(await (await fetch("api/extra")).json()
 function compRender(v){const el=$("ncomp");el.hidden=false;const p=v.dist?C.map(c=>v.dist[c]):null,gs=Object.entries(v.groups||{});
   if(v.status==="no_referent_value"){el.innerHTML='<div class="small" style="max-width:none"><b>Checked on this computer</b> · '+esc(v.computed_on||"")+"</div><div class=\"small\" style=\"max-width:none\">"+esc(v.message||"")+' Switch to Association to compute its association value.</div><div><button class="btn" id="ncagain">Check again</button></div>';$("ncagain").onclick=()=>compStart(v.query||v.word);return}
   el.innerHTML='<div class="small" style="max-width:none"><b>Computed on this computer</b> · '+(v.mode==="ref"?"referent mode · ":"")+esc(v.computed_on||"")+" · "+v.n_groups+" of 3 groups</div>"+(p?'<div><b style="font-size:1.2rem">'+esc(v.top)+"</b> "+Math.round(v.dist[v.top]*100)+'%</div><div class="strip" id="ncs"></div>':'<div class="small">'+(v.status==="no_signal"?"The methods that ran found no colour above the baseline.":"No method that ran has a value for this word.")+"</div>")+
-    '<div class="small" style="max-width:none">S '+(v.S==null?"—":(v.S>=0?"+":"")+v.S.toFixed(2)+(v.S_pct!=null?" (above "+v.S_pct.toFixed(0)+"% of dictionary words on the same methods)":""))+" · U "+(v.U==null?"—":(v.S==null||v.S<=0?"not interpreted (S is at or below an ordinary word)":v.U.toFixed(2)))+"</div>"+
+    '<div class="small" style="max-width:none">S '+(v.S==null?"—":(v.S>=0?"+":"")+v.S.toFixed(2)+(v.S_pct!=null?" (above "+v.S_pct.toFixed(0)+"% of dictionary words on the same methods)":""))+" · U "+(v.U==null?"—":(v.S==null||v.S<=uMin()?"not interpreted ("+uWhy()+")":v.U.toFixed(2)))+"</div>"+
     gs.map(([g,d],i)=>'<div class="grow"><span class="small">'+GNAME[g]+(d&&d.z!=null?" · Z "+(d.z>=0?"+":"")+d.z.toFixed(2):"")+'</span><div class="strip thin" id="ncg'+i+'"></div></div>').join("")+
     '<div class="small" style="max-width:none">'+esc(v.message||"")+'</div><div><button class="btn" id="ncagain">Compute again</button></div>';
   if(p)strip($("ncs"),p,true);gs.forEach(([g,d],i)=>{const t=d?C.reduce((a,c)=>a+d.value[c],0):0;strip($("ncg"+i),d&&t>0?C.map(c=>d.value[c]/t):null)});$("ncagain").onclick=()=>compStart(v.query||v.word)}
@@ -533,6 +535,7 @@ $("setup").addEventListener("click",e=>{if(e.target===$("setup"))setupClose()});
   for(const w of ["flamingo","ocean","envy","banana","funeral","justice","lavender","rust"]){if(!IDX.has(w))continue;const b=document.createElement("button");b.textContent=w;b.onclick=()=>show(w);$("chips").appendChild(b)}
   const h=decodeURIComponent(location.hash.slice(1));if(h==="tab-text"){cur="flamingo";setView("text")}else show(IDX.has(h)?h:"flamingo");
   loadHuman();setupOpen(true)}catch(e){$("msg").textContent="Could not load the dictionary: "+e.message}})();
+(function(){const el=$("uMinS");if(!el)return;el.value=uMin();el.addEventListener("change",()=>{const v=parseFloat(el.value);try{if(isFinite(v))localStorage.setItem("wc_u_min_s",String(v));else localStorage.removeItem("wc_u_min_s")}catch(e){}el.value=uMin();if(typeof cur!=="undefined"&&cur)show(cur,true)})})();
 </script>
 </body>
 </html>
