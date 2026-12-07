@@ -1,9 +1,9 @@
 # The Combined Word–Colour Dictionary (CWCD) — module `wordcolor`
 
-A word–colour dictionary of English: for each of 36,684 words, a distribution over the 11 basic colours in two modes —
-**association** (the colours a word brings to mind) and **referent** (the colours of the thing the word names; 5,235 words) —
-with two numbers that say how far to trust it: **S** (how distinct the colour association is) and **U** (how far the three
-method groups agree).
+The Combined Word–Colour Dictionary (CWCD) gives the word–colour associations of 36,684 English words as distributions over the 11 basic colour terms, combined from 21 published methods.
+Each word has a value in **association** mode (the colours a word brings to mind) and, for 5,235 words, in **referent** mode
+(the colours of the thing the word names), with two numbers for choosing words: **S** (how distinct the colour association is)
+and **U** (how far the three method groups — images, text, language models — agree). Also written *word-color association*.
 
 ```python
 import wordcolor as wc
