@@ -7,7 +7,10 @@ parser).
   inflected verb is a different word to score (hating ≠ hat).
 - colour_shares(name): colour name → 11 shares by the shared colour-word list: basic_of → that colour; an included xkcd
   synonym → its normalised overlap shares; anything else → None. The one implementation for text methods (Quasimodo,
-  ViComTe) and reference inputs (Sutton)."""
+  ViComTe) and reference inputs (Sutton).
+- whole_object_question(category, question): ImageNetVC colour questions — True when the question asks the colour of
+  the whole thing the category names (no part of it, no further qualifier).
+- strip_sense_tag(name): a concept name with a tag that only picks out a sense ("bat_(animal)") → the word."""
 import re
 import wn, wn.morphy
 
@@ -15,7 +18,7 @@ C11 = ["black", "blue", "brown", "grey", "green", "orange", "pink", "purple", "r
 MODS = {"light", "dark", "pale", "bright", "deep", "pastel", "dull", "muted", "vivid", "medium", "very", "faded",
         "dusty", "soft", "rich", "neon", "hot", "baby", "royal", "dirty"}
 SPELL = {"caterpiller": "caterpillar", "hand granade": "hand grenade", "hippopatumus": "hippopotamus",
-         "fireengine": "fire engine", "handgrenade": "hand grenade", "stopsign": "stop sign"}
+         "fireengine": "fire engine", "handgrenade": "hand grenade", "stopsign": "stop sign", "lady bug": "ladybug"}
 _M = []
 _SW = {}
 
@@ -62,3 +65,18 @@ def link(name, data, lex, log=None):
             if log is not None: log.append((data, name, cand, "faulty singular"))
             return cand
     return None
+
+IVC_FUNCTION_WORDS = frozenset("""what is are the a an of color colors colour colours this most common main general usual
+usually typical typically predominant predominantly dominant primary overall mostly generally in on""".split())
+def whole_object_question(category, question):
+    """ImageNetVC: the question, in lower case with "what's" written out, has the category name (singular or with
+    -s / -es) not followed by a possessive, and every other word is in IVC_FUNCTION_WORDS."""
+    s = str(question).lower().replace("\u2019", "'").replace("what's", "what is"); c = str(category).lower()
+    if c not in s: return False
+    s = re.sub(r" X (e?s)\b", " X ", s.replace(c, " X "))
+    if re.search(r"X\s*'\s*s?\b|X\s*s'", s): return False
+    return all(w in IVC_FUNCTION_WORDS for w in re.findall(r"[a-z']+|X", s) if w != "X")
+
+def strip_sense_tag(name):
+    """McRae et al. (2005) mark a sense as "bat_(animal)": the tag is dropped, the word stays."""
+    return re.sub(r"_\(.*\)$", "", str(name))

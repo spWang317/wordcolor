@@ -13,7 +13,7 @@ None of this code is copied into the repository, with one exception noted below.
 | Parraga colour categorisation, github ArashAkbarinia/ColourCategorisation | `work/image/rathore.py` | Apache-2.0 | read from `work/ext/parraga/ColourCategorisation` |
 | Rathore et al. repository, github Raginii/Color-Concept-Associations-using-Google-Images | `work/image/rathore.py` | no licence statement at the top level | files read from `work/ext/rathore/repo`, not copied |
 | c3 (Lin et al.), github StanfordHCI/c3 | `work/image/lin2013.py` | BSD-3-Clause | `c3_data.json` read from `work/ext/c3` |
-| OpenCLIP, CLIP, Grounding DINO, SAM, Stable Diffusion 3 Medium, Qwen2.5, OLMo-2, Llama 3.1, sentence-embedding models | image, text and language-model steps | see `../MATERIALS.md` | downloaded from Hugging Face at the revisions in `work/design/spec/frozen.json` and `work/llm/pins.json` |
+| CLIP, Grounding DINO, SAM, Stable Diffusion 3 Medium, Qwen2.5, OLMo-2, Llama 3.1, sentence-embedding models | image, text and language-model steps | see `../MATERIALS.md` | downloaded from Hugging Face at the revisions in `work/design/spec/frozen.json` and `work/llm/pins.json` |
 | vLLM | language-model steps | Apache-2.0 | installed by `work/llm/install_vllm_server.sh` |
 
-The methods of Lindner et al., Lin et al., Havasi et al. and Word2Color were implemented from their papers.
+The methods of Lindner et al., Lin et al., Havasi et al., Word2Color and Color2Vec were implemented from their papers. Color2Vec's colour units are the 267 ISCC–NBS centroids of Kelly (1958, a work of the US government), typed from the paper into `work/ext/iscc_nbs/kelly1958_table1.tsv` and converted by `build_centroids.py` with colour-science (BSD-3-Clause).

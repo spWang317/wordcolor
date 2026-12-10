@@ -1,6 +1,6 @@
 """Sutton & Altarriba (2016, BRM 48:686–728), Appendix 1 Table 6: first colour that came to mind for 160 emotion and
-emotion-laden words (US native English speakers). Reference data for 05 — kept local, not redistributed.
-Parses the table from the PDF, then maps free colour names to the 11 basic colours with the 03 colour-word list:
+emotion-laden words (US native English speakers). Reference data for the scoring.
+Parses the table from the PDF, then maps free colour names to the 11 basic colours with the colour-word list (lut/data/synonyms_A1.csv):
 basic name → that colour; modifier + basic ("dark blue", "light blue") → that colour; xkcd synonym (317)
 → split by its normalised overlap; anything else (e.g. "fire brick", "clear", "rainbow") dropped and counted.
 Outputs: sutton_long.csv (word, name, freq), sutton_11.csv (word, n_used, n_dropped, 11 shares), parse_log.md"""

@@ -123,7 +123,7 @@ def _pct(mode, keep, col, x):
 class Value:
     word: str                      # the dictionary word the value belongs to
     mode: str                      # "assoc" or "ref"
-    status: str                    # ok · no_signal · no_value · no_referent_value · not_in_dictionary · no_human_data
+    status: str                    # ok · no_signal · no_value · no_referent_value · gate_unknown · not_in_dictionary · no_human_data
     query: str = ""                # what was asked
     spelling_changed: bool = False # the query was a British spelling of `word`
     dist: dict = None              # {colour: share}, sum 1 (None unless status is ok)
@@ -146,6 +146,7 @@ class Value:
 
 _MSG = {"not_in_dictionary": "{q!r} is not in the dictionary.",
         "no_referent_value": "{w!r} has no referent value: it did not pass the referent gate (a noun naming a physical thing).",
+        "gate_unknown": "{w!r} has no referent value here: the referent gate could not be checked on this computer ({why}).",
         "no_value": "No remaining method has a value for {w!r}.",
         "no_signal": "{w!r} has a value but no colour above the baseline in any group."}
 

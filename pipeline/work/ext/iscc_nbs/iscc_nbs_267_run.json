@@ -1,0 +1,10 @@
+{
+ "python": "3.14.6",
+ "colour": "0.4.7",
+ "numpy": "2.5.5",
+ "input": "kelly1958_table1.tsv",
+ "input_sha256": "bbf82e6d3118cf99e3e6894fbe6f83691801e4ff70a529197591262ef5084e96",
+ "output_sha256": "eecdf58ee1ef9cae02cf94d855b3a4cd7768030e22123eb38a273d010258a0aa",
+ "source_pdf": "kelly1958_jresv61n5p427.pdf",
+ "source_pdf_sha256": "55cab012e1c368831776d7e0243514e773b2677425af48a0e09504027209c1a5"
+}

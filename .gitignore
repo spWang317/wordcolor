@@ -16,8 +16,11 @@ __pycache__/
 # pipeline: materials you fetch yourself and files rebuilt from them (see pipeline/RUN.md)
 /pipeline/work/ext/*/*
 !/pipeline/work/ext/README.md
+!/pipeline/work/ext/iscc_nbs/*
 !/pipeline/work/ext/sutton2016/parse_sutton.py
 !/pipeline/work/ext/jonauskaite2020/parse_jonauskaite.py
+!/pipeline/work/ext/jonauskaite2020/read_2w6gh.py
+!/pipeline/work/ext/goodhew_kidd2017/extract_table5.py
 !/pipeline/work/ext/coda/split_coda.py
 !/pipeline/work/ext/coda/coda_split.csv
 !/pipeline/work/ext/splits/split_sutton_nrc.py

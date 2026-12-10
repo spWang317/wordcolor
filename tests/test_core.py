@@ -32,7 +32,7 @@ def reduced(work, tmp, mode, drop):
     return tmp
 
 CASES = [("assoc", ["llm"]), ("assoc", ["img"]), ("assoc", ["img", "txt"]), ("assoc", ["compsyn", "zhang", "havasi"]), ("assoc", ["txt", "screenshot"]),
-         ("ref", ["txt"]), ("ref", ["gencolor"]), ("ref", ["img", "llm"]), ("ref", ["quasimodo", "screenshot"])]
+         ("ref", ["txt"]), ("ref", ["gencolor"]), ("ref", ["img", "llm"]), ("ref", ["quasimodo", "gencolor"])]
 @pytest.mark.parametrize("mode,drop", CASES)
 def test_exclude_equals_merging_code(work, MG, tmp_path, mode, drop):
     want, _ = MG.merge(reduced(work, tmp_path, mode, drop), mode); want = want.set_index("word")

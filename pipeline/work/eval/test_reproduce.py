@@ -122,6 +122,48 @@ Qr = pd.DataFrame(rng.dirichlet(np.ones(11), 2000), columns=C11); Qr.insert(0, "
 assert abs(sim["best"]["precision"] - 1 / 11) < 0.02 and abs(sim["oot"]["precision"] - 3 / 11) < 0.03, sim
 print("Ozbal ok: strict unique-mode items, best / oot credit, tie sharing, not-attempted rows, chance 1/11 and 3/11")
 
+# ---------- Wang & Park, ViComTe, Paik ----------
+nf = tmp / "nrc.txt"; nf.write_text("\n".join(["apple--fruit\tColour=red\tVotesForThisColour=3\tTotalVotesCast=5",
+    "apple--tree\tColour=green\tVotesForThisColour=3\tTotalVotesCast=5", "sky--air\tColour=blue\tVotesForThisColour=4\tTotalVotesCast=4",
+    "sky--air\tColour=none\tVotesForThisColour=9\tTotalVotesCast=9", "mud--soil\tColour=brown\tVotesForThisColour=2\tTotalVotesCast=2"]))
+tp = R.nrc_top(nf); assert tp == {"apple": "green", "sky": "blue", "mud": "brown"}, tp     # votes summed over senses, tie → alphabetical, none ignored
+oh = lambda c: pd.Series(np.eye(11)[C11.index(c)], index=C11)
+V = pd.DataFrame({w: oh(c) for w, c in dict(a="red", b="blue", c="green", d="red", e="black").items()}).T
+at = R.auc_top3(V, dict(a="red", b="blue", c="green", d="red", e="black")); assert at["auc_median"] == 1 and at["top3_chromatic"] == 1 and at["n_chromatic"] == 4, at
+vf = R.v1_form(pd.DataFrame([np.full(11, 1 / 11)], columns=C11)); assert vf.brown[0] == 0 and abs(vf[R.CHROM].sum(1)[0] - 1) < 1e-12 and abs(vf[R.ACHROM].sum(1)[0] - 1) < 1e-12
+m = R.dist_metrics(np.arange(1, 12.), np.arange(1, 12.)); assert m["rho"] > 0.999 and m["tau"] > 0.999 and m["acc1"] == 1 and m["djs"] < 1e-12, m
+m = R.dist_metrics(np.arange(1, 12.), np.arange(11, 0., -1)); assert m["rho"] < -0.999 and m["acc1"] == 0 and m["djs"] > 0, m
+# W&P x Rathore: our value = the human 11-colour vector → cosine 1, r 1 (the palette path is the real frozen table)
+P0 = R.HUMAN | {k: Path(v) for k, v in dict(x.split("=", 1) for x in human).items()}
+cl = {}; wr0 = R.wp_rathore(None, P0, link); assert wr0["n_concepts"] == 18 and wr0["n_linked"] == 18, wr0
+for kind, path, col, tag in (("uw58", P0["fruit12"], "UW-58 Colors", "rathore_fruit12"), ("bcp37", P0["recycling"], "BCP-37 colors", "rathore_recycling")):
+    M = R.human_matrix(path, "Concept", col).fillna(0.0); pl, FZ = R.palette_lut(kind, P0)
+    for c in M.index: cl[link(c, tag)] = FZ.patch_rule(M.loc[c].to_numpy(float), pl)
+Qwr = pd.DataFrame(cl, index=C11).T; wr = R.wp_rathore(Qwr, P0, link)
+assert wr["main"]["n_scored"] == 18 and abs(wr["main"]["cos"] - 1) < 1e-9 and abs(wr["main"]["r"] - 1) < 1e-9 and abs(wr["decomp_v1_form"]["cos"] - 1) < 1e-9, wr
+# CoDa: a fake folder; ViComTe = CoDa itself → rho 1; Paik best-tau template picks the template that equals CoDa
+cd = tmp / "coda"; cd.mkdir(); objs = dict(apple=0, sky=1, mud=2, lemon=0); lab = {o: list(rng.dirichlet(np.ones(11))) for o in objs}
+for f in ("default_train", "default_validation", "default_test"):
+    (cd / f"{f}.jsonl").write_text("\n".join(json.dumps(dict(ngram=o, object_group=g, label=lab[o], text="", template_group=1, template_idx=0, class_id=o, display_name=o)) for o, g in objs.items()) + "\n")
+lexc = set(objs); lc = R.linker(lexc, []); Pc = R.HUMAN | {"coda": cd}
+Qc = pd.DataFrame({o: lab[o] for o in objs}, index=C11).T
+vc = R.vicomte_check(Qc, None, Pc, lc); assert vc["main"]["All"]["n"] == 4 and vc["main"]["All"]["rho_mean"] > 0.999 and vc["main"]["Single"]["acc1"] == 1, vc
+raw = tmp / "vc.jsonl"; raw.write_text(json.dumps({o: [int(x * 1000) for x in lab[o][:9]] + [77] + [int(x * 1000) for x in lab[o][9:]] for o in objs}))   # silver = 10th class
+vr = R.vicomte_check(Qc, raw, Pc, lc); assert vr["decomp_raw12_no_silver"]["All"]["rho_mean"] > 0.99, vr
+pdir = tmp / "paik_m" / "paik"; pdir.mkdir(parents=True); G = ["black", "blue", "brown", "gray", "green", "orange", "pink", "purple", "red", "white", "yellow"]
+Qc.rename_axis("item").reset_index().to_parquet(pdir / "paik.parquet")
+lp = {}
+for o in objs:
+    row = {}
+    for k in range(10):
+        v = np.log(np.asarray(lab[o])) if k == 4 else np.log(rng.dirichlet(np.ones(11)))
+        row.update({f"t{k}_{g}": v[i] for i, g in enumerate(G)})
+    lp[o] = row
+pd.DataFrame(lp).T.rename_axis("item").reset_index().to_parquet(pdir / "paik_logprobs.parquet")
+pk = R.paik_check([("m", str(tmp / "paik_m"))], Pc, lc)[0]
+assert pk["main"]["All"]["rho_mean"] > 0.999 and pk["decomp_best_tau_template"]["All"]["tau_mean"] > 0.999 and pk["decomp_best_tau_template"]["All"]["djs_mean"] < 1e-9, pk
+print("W&P / ViComTe / Paik ok: NRC top rule, AUC / top-3, v1 form, palette patch rule, CoDa metrics, best-tau template")
+
 # ---------- end to end, both modes ----------
 for q in ("img", "mi", "lsa"): Q_of(share).reset_index().to_parquet(tmp / f"ozbal_{q}.parquet")
 args = ["--lexicon", str(tmp / "lex.csv"), "--mukherjee", f"same={tmp/'m_same'}", "--rathore-pre", str(pre), "--hu-dir", str(hudir),

@@ -1,7 +1,7 @@
 """NRC Word-Colour Association Lexicon v0.92 (sense level) — counts with fixed, stated rules.
 
-Every number used in the v2 manuscript about NRC must come from this script's output (nrc_counts.md).
-Input: v1 repo copy of the lexicon (not redistributed).
+Every number the paper gives about NRC comes from this script's output (nrc_counts.md).
+Input: the lexicon at work/ext/nrc/ (not redistributed).
 """
 from collections import Counter, defaultdict
 from pathlib import Path

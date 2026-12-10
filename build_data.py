@@ -5,7 +5,8 @@ Reads   work/merged_main/values_main_<mode>.parquet, merge_log.json, work/studie
 Writes  data/values_<mode>.parquet   word, order, n_groups, S, U, z_<group>, m_<colour>, g_<group>_<colour> (+ basis, referent)
         data/methods_<mode>.parquet  word, r_<method>_<colour>: each method's value before the final normalisation
                                      (baseline removed, divided by m0; mean over the method's models). NaN = no value
-        data/meta.json, data/lut_merged.npz, data/colour_names.csv, data/human/coda/ (CoDa, Apache-2.0),
+        data/meta.json, data/lut_merged.npz, data/colour_names.csv, data/color2vec_tf.json (Color2Vec term frequencies), data/human/ (the human data
+                                     sets distributed with the dictionary, written by build_human.py),
         data/MANIFEST.sha256
 Checks  group mean of the method values equals the stored group values; the stored rows equal merged_main.
 Run     python3 build_data.py"""
@@ -13,7 +14,9 @@ import hashlib, json, sys
 from pathlib import Path
 import numpy as np, pandas as pd
 
-HERE = Path(__file__).resolve().parent; W = HERE.parent; V2 = W.parent; OUT = HERE / "data"; OUT.mkdir(exist_ok=True)
+HERE = Path(__file__).resolve().parent
+W = HERE / "pipeline/work" if (HERE / "pipeline/work").is_dir() else HERE.parent   # the pipeline's work/ folder: beside the module in the repository, its parent where it was run
+V2 = W.parent; OUT = HERE / "data"; OUT.mkdir(exist_ok=True)
 sys.path.insert(0, str(W / "merge")); import merge as MG
 C11, GROUPS = MG.C11, MG.GROUPS
 sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
@@ -58,29 +61,20 @@ for mode in ("assoc", "ref"):
                                S_baseline=LOG[f"main_{mode}"]["_S"], units=UNITS)
     print(mode, D.shape, M.shape, "methods", len(R))
 
-# files the human-data converters need: the colour-naming lookup table (gpt-cca patches), the colour-name list
-# (Sutton's free colour names, Jonauskaite's turquoise), and CoDa itself (Apache-2.0, redistributed unchanged)
-import shutil
+# files the human-data converters need: the colour-naming lookup table (gpt-cca and ColorConceptBench patches), the
+# colour-name list (free colour names, turquoise), and the human data sets distributed with the dictionary
+import shutil, build_human
 shutil.copy(W / "lut/data/lut_merged.npz", OUT / "lut_merged.npz")
+shutil.copy(W / "image/color2vec_tf.json", OUT / "color2vec_tf.json")              # Color2Vec: the dictionary run's term frequencies, for new words
 assert sha(OUT / "lut_merged.npz") == json.loads((W / "design/spec/frozen.json").read_text())["lut_merged.npz_sha256"]
 syn = pd.read_csv(W / "lut/data/synonyms_A1.csv", keep_default_na=False); syn = syn[syn.included.astype(str) == "True"]
 SW = syn.set_index("name")[[f"bc_{c}" for c in C11]].astype(float); SW = SW.div(SW.sum(1), axis=0).set_axis(C11, axis=1)
 SW.reset_index().to_csv(OUT / "colour_names.csv", index=False, float_format="%.10g")
-(OUT / "human/coda").mkdir(parents=True, exist_ok=True)
-for f in ["default_train.jsonl", "default_validation.jsonl", "default_test.jsonl", "raw_repo/annotations.jsonl", "raw_repo/LICENSE"]:
-    shutil.copy(W / "ext/coda" / f, OUT / "human/coda" / Path(f).name)
-(OUT / "human/coda/NOTICE").write_text(
-    "CoDa (Paik, Aroca-Ouellette, Roncone & Kann, 2021), licensed under the Apache License, Version 2.0 (see LICENSE).\n\n"
-    "Files, unchanged:\n"
-    "  default_train.jsonl, default_validation.jsonl, default_test.jsonl — the \"default\" configuration of the CoDa data set\n"
-    "      as distributed on the Hugging Face Hub (data set name: coda)\n"
-    "  annotations.jsonl, LICENSE — from the authors' repository, https://github.com/nala-cub/coda\n\n"
-    "The module converts these files on the user's computer (object names are linked to dictionary words; ratings are\n"
-    "turned into shares over the 11 colours). The public page shows the converted values.\n")
+build_human.main()
 
 meta["built"] = pd.Timestamp.now().strftime("%Y-%m-%d"); meta["data_version"] = "0.1.0"
 (OUT / "meta.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False))
-names = ["values_assoc.parquet", "values_ref.parquet", "methods_assoc.parquet", "methods_ref.parquet", "meta.json", "lut_merged.npz", "colour_names.csv"]
+names = ["values_assoc.parquet", "values_ref.parquet", "methods_assoc.parquet", "methods_ref.parquet", "meta.json", "lut_merged.npz", "colour_names.csv", "color2vec_tf.json"]
 names += [n for n in ["senses_assoc.parquet"] if (OUT / n).exists()]      # written by build_senses.py (run it again after this script: it uses B · m0 of meta.json)
 (OUT / "MANIFEST.sha256").write_text("".join(f"{sha(OUT / n)}  {n}\n" for n in names))
 for n in names: print(f"{(OUT / n).stat().st_size / 1e6:6.1f} MB  {n}")

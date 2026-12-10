@@ -68,17 +68,36 @@ def tiles(info, im):
         if c.size: out.append(c)
     return out
 
+def is_page_bg(a):
+    """exact page-background test on raw (overlay not yet undone) pixels; a: (…, 3) → (…) bool. The one shared rule."""
+    return np.all(np.asarray(a) == PAGE_BG, axis=-1)
+
 def tile_pixels(crop):
     """one tile: drop exact page-background pixels, undo the 0.97 overlay (same steps as build_lut_screenshot.tile_pixels)."""
     px = crop.reshape(-1, 3).astype(np.int32)
-    px = px[~np.all(px == PAGE_BG, axis=1)]
+    px = px[~is_page_bg(px)]
     return np.clip(np.round(px / OVERLAY), 0, 255).astype(np.int32)
+
+def rathore_input(crop):
+    """one raw tile → the picture Rathore's code receives: page background found on the raw tile (is_page_bg), the tile cut
+    to the bounding box of its non-background pixels, then the overlay undone. Background is a by-product of cutting tiles
+    out of the results page, not part of the picture (the original study read whole pictures). None when no pixel is left."""
+    keep = ~is_page_bg(crop)
+    if not keep.any(): return None
+    r, c = np.flatnonzero(keep.any(1)), np.flatnonzero(keep.any(0))
+    return undo_overlay(crop[r[0]:r[-1] + 1, c[0]:c[-1] + 1])
+
+def rathore_box_is_full(crop):
+    """True when every row and every column of the tile has a picture pixel — then the bounding box is the whole tile and
+    rathore_input(crop) = undo_overlay(crop). (A tile can have a whole-tile box without this; it is then not counted here.)"""
+    keep = ~is_page_bg(crop)
+    return bool(keep.any(1).all() and keep.any(0).all())
 
 def union_pixels(info, im):
     """all tiles as one pixel set, overlaps counted once — exactly build_lut_screenshot.tile_pixels (used by the test)."""
     m = np.zeros(im.shape[:2], bool)
     for x0, y0, x1, y1 in info["tiles"]: m[int(y0):int(y1), int(x0):int(x1)] = True
-    px = im[m].astype(np.int32); px = px[~np.all(px == PAGE_BG, axis=1)]
+    px = im[m].astype(np.int32); px = px[~is_page_bg(px)]
     return np.clip(np.round(px / OVERLAY), 0, 255).astype(np.int32)
 
 # ---------- pre-LUT storage: trilinear splat on the LUT grid ----------

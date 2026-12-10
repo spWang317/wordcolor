@@ -2,7 +2,7 @@ import pytest
 from pathlib import Path
 """Words outside the dictionary: the pipeline's methods run for the word asked for, and the result is put on the
 dictionary's scale. The checks use dictionary words as if they were new: the answer must be the dictionary's."""
-import os
+import os, types
 import numpy as np, pandas as pd, pytest
 import wordcolor as wc
 from wordcolor import data as D, extra as X
@@ -12,6 +12,12 @@ from wordcolor.core import COLOURS as C
 def _own_folder(tmp_path, monkeypatch):
     """values computed in a test are kept in the test's own folder, never among the user's"""
     monkeypatch.setattr(X, "work_dir", lambda: tmp_path / "computed")
+
+@pytest.fixture
+def pipeline():
+    """tests that run the pipeline's code (the repository's pipeline/ folder, or WORDCOLOR_PIPELINE)"""
+    if X.pipeline_dir() is None: pytest.skip("the pipeline code is not on this computer")
+    return X.pipeline_dir()
 
 def test_baselines_recorded_with_the_dictionary_give_the_stored_method_values(work):
     """q − B, clipped, / m0 with the recorded B and m0 = the method values the dictionary holds (every unit, both modes)"""
@@ -28,7 +34,7 @@ def test_baselines_recorded_with_the_dictionary_give_the_stored_method_values(wo
             want = R.loc[words, [f"r_{s}_{c}" for c in C]].to_numpy(float)
             assert np.allclose(got, want, equal_nan=True, rtol=0, atol=1e-12), (mode, s)
 
-@pytest.mark.parametrize("mode,keep", [("assoc", ["setlur", "ozbal_mi", "mohammad"]), ("assoc", None), ("assoc", ["zhang", "lindner", "setlur"]), ("ref", ["grefenstette"]), ("ref", None)])
+@pytest.mark.parametrize("mode,keep", [("assoc", ["setlur", "mohammad"]), ("assoc", None), ("assoc", ["zhang", "lindner", "setlur"]), ("ref", ["grefenstette", "ozbal_mi"]), ("ref", None)])
 def test_combining_one_word_equals_the_recombined_table(mode, keep):
     """a dictionary word's stored method values, combined as a new word's would be = its row in the table recombined from the same methods"""
     keep = sorted(wc.methods(mode)) if keep is None else keep; R = D.method_values(mode); T = wc.table(mode, sources=keep)
@@ -58,7 +64,7 @@ def test_text_methods_for_a_word_asked_for(work, monkeypatch):
             got = X.residual("assoc", f"txt__{s}", res[s]["q"][w]); want = R.loc[w, [f"r_{s}_{c}" for c in C]].to_numpy(float)
             assert (got is None and not np.isfinite(want).all()) or np.allclose(got, want, atol=1e-12), (s, w)
     v = X.compute("durian"); assert v.source == "computed_here" and v.word == "durian" and v.status in ("ok", "no_signal", "no_value")
-    assert set(v.methods_used) <= set(X.NGRAM_STUDIES["assoc"]) and v.n_groups <= 1 and "from 1 of the 3 groups (txt" in v.message
+    assert set(v.methods_used) <= set(X.NGRAM_STUDIES["assoc"]) and v.n_groups <= 1 and "of 1 groups (txt)" in v.message
     assert X.compute("apple").source == "computed"                       # a dictionary word comes from the dictionary
 
 def test_without_the_extra_parts_the_answer_says_what_is_missing(monkeypatch, tmp_path):
@@ -74,6 +80,8 @@ def test_image_step_reads_the_tables_the_pipeline_writes(tmp_path, monkeypatch):
     calls = []
     def fake_step(args, cwd, what):
         calls.append(str(args[0]) + (" " + str(args[1]) if str(args[0]) == "lin2013.py" else ""))
+        if str(args[0]) == "capture.py":
+            s = tmp_path / "computed/image/shots/aa"; s.mkdir(parents=True, exist_ok=True); (s / "new_word.json").write_text("{}")
         if str(args[0]) == "to_q.py":
             out = tmp_path / "computed/image/studies/assoc"; out.mkdir(parents=True, exist_ok=True)
             for s, row in (("screenshot", [1] + [0] * 10), ("ozbal", [0.5, 0.5] + [0] * 9), ("lin2013", [np.nan] * 11)):
@@ -83,6 +91,45 @@ def test_image_step_reads_the_tables_the_pipeline_writes(tmp_path, monkeypatch):
     r = X._run_image(["new word"], ["screenshot", "ozbal", "lin2013", "compsyn", "lindner"])
     assert [c.split("/")[-1] for c in calls] == ["capture.py", "extract.py", "lin2013.py hist", "lin2013.py p", "compsyn_method.py", "_pipeline_lindner.py", "to_q.py"]
     assert r["screenshot"]["q"]["new word"][0] == 1 and r["lin2013"]["q"]["new word"] is None and "error" in r["compsyn"]
+
+def test_image_step_reports_a_page_that_was_not_captured(tmp_path, monkeypatch):
+    """the capture step can stop without an error (low disk, a block page): a word without a captured page is marked as
+    not run for the page methods (not "no value"), and the capture's reason is kept in the log and the note"""
+    def fake_step(args, cwd, what):
+        if str(args[0]) == "capture.py":
+            s = tmp_path / "computed/image/shots/aa"; s.mkdir(parents=True, exist_ok=True); (s / "one.json").write_text("{}")
+            return types.SimpleNamespace(stdout="STORAGE PROBLEM: less than 8 GB free\n", stderr="")
+        if str(args[0]) == "to_q.py":
+            out = tmp_path / "computed/image/studies/assoc"; out.mkdir(parents=True, exist_ok=True)
+            pd.DataFrame([["one"] + [1] + [0] * 10], columns=["word"] + C).to_parquet(out / "img__screenshot.parquet")
+        if str(args[0]) == "color2vec.py": raise RuntimeError("the Color2Vec step did not finish: test")
+    monkeypatch.setattr(X, "_step", fake_step); monkeypatch.setattr(X, "work_dir", lambda: tmp_path / "computed")
+    monkeypatch.setattr(X, "pipeline_dir", lambda: tmp_path); monkeypatch.setattr(X, "color2vec_tf", lambda: tmp_path / "tf.json")
+    (tmp_path / "tf.json").write_text('{"bandwidth": 20.0}')
+    r = X._run_image(["two"], ["screenshot"])
+    assert r["screenshot"] == {"q": {}, "not_run": ["two"]} and "STORAGE PROBLEM" in r["_capture"]["why"]
+    r = X._run_image(["one", "two"], ["screenshot", "color2vec"])
+    assert r["screenshot"]["not_run"] == ["two"] and r["screenshot"]["q"]["one"][0] == 1 and "error" in r["color2vec"]
+    assert "STORAGE PROBLEM" in (tmp_path / "computed/image/capture_log.txt").read_text()
+
+def test_a_word_with_no_method_run_does_not_stop_the_others(monkeypatch):
+    """among several words, one with no method run gets no value; the other words are still computed"""
+    R = D.method_values("assoc"); r = np.array([R.loc["apple", f"r_setlur_{c}"] for c in C])
+    caps = [dict(group="txt", mode="assoc", ready=False, missing=["x"], methods=[], notes=[]),
+            dict(group="img", mode="assoc", ready=True, missing=[], methods=["screenshot"], notes=[]),
+            dict(group="llm", mode="assoc", ready=False, missing=["x"], methods=[], notes=[])]
+    monkeypatch.setattr(X, "capabilities", lambda: caps); monkeypatch.setattr(X, "_keep", lambda *a: None)
+    monkeypatch.setattr(X, "_run_image", lambda ws, ms, p=None: {"screenshot": {"q": {"qqa": list(np.full(11, 1 / 11))}, "not_run": ["qqb"]},
+                                                                  "_capture": {"missing": ["qqb"], "why": "test"}})
+    out = X.compute_many(["qqa", "qqb"])
+    assert set(out) == {"qqa"} and "screenshot" in out["qqa"].methods_used and "no method was run for qqb" in out["qqa"].message
+
+def test_message_counts_methods_with_a_value():
+    """the note names the methods that gave a value, apart from those that were run"""
+    R = D.method_values("assoc"); w = "apple"; U = D.meta()["modes"]["assoc"]["units"]
+    r = np.array([R.loc[w, f"r_setlur_{c}"] for c in C]) if np.isfinite([R.loc[w, f"r_setlur_{c}"] for c in C]).all() else np.zeros(11)
+    v, _ = X._value("x", "assoc", {"setlur": r, "mohammad": None}, "Computed on this computer")
+    assert "with 2 methods of 1 groups" in v.message and "and 1 methods (setlur)" in v.message
 
 def test_language_model_tables_reproduce_the_dictionary(monkeypatch):
     """the families' tables of a dictionary word, put through the new-word path, give the stored method values"""
@@ -94,7 +141,7 @@ def test_language_model_tables_reproduce_the_dictionary(monkeypatch):
     out = X.llm_studies(res, [w]); assert np.allclose(out["zhang"][w], r) and np.allclose(out["mukherjee"][w], r)
     res["olmo"]["zhang"][w] = None; assert np.allclose(X.llm_studies(res, [w])["zhang"][w], r)          # a family without a value is left out
 
-def test_language_model_runner_fills_full_prompts(tmp_path):
+def test_language_model_runner_fills_full_prompts(tmp_path, pipeline):
     """the runner, with the pipeline's mock engine: a new word is asked inside a full 85-item prompt"""
     import subprocess, sys, os, json
     pipe = X.pipeline_dir()
@@ -119,7 +166,7 @@ def test_text_profile_counts_words_computed_here(tmp_path, monkeypatch):
     assert p.top == "pink" and "zzyzzx" not in p.out_of_dictionary and p.tokens.computed_here.sum() == 1
     with pytest.raises(ValueError): wc.text_profile("The zzyzzx is here.", computed_words="stored", exclude=["img"])
 
-def test_stored_sense_values_are_those_of_the_validation_run():
+def test_stored_sense_values_are_those_of_the_validation_run(pipeline):
     """a sense value kept with the dictionary = the value the sense-selection check used (score_input/senses.parquet)"""
     f = Path(X.pipeline_dir()) / "score_input" / "senses.parquet"
     if not f.is_file() or X._stored_senses() is None: pytest.skip("the validation table or the sense file is not here")
@@ -159,7 +206,7 @@ def test_lindner_reference_gives_the_pipelines_z(tmp_path):
         T = rankdata(pool)[Nc:].sum(); z = (T - nq * (N + 1) / 2) / np.sqrt(nq * Nc * (N + 1) / 12)
         assert abs(Z[0, b] - z) < 1e-5
 
-def test_language_model_batched_way_writes_the_loops_files(tmp_path):
+def test_language_model_batched_way_writes_the_loops_files(tmp_path, pipeline):
     """tests/llm_equivalence.py: one repeat at a time and the batched way give identical files; resume; no model load when finished"""
     import subprocess, sys
     r = subprocess.run([sys.executable, str(Path(__file__).with_name("llm_equivalence.py")), str(X.pipeline_dir()), str(tmp_path)], capture_output=True, text=True)
@@ -188,7 +235,7 @@ def test_model_removal_and_reasons(tmp_path, monkeypatch):
     monkeypatch.setattr(P, "gpu_used_mib", lambda: 40000); monkeypatch.setattr("time.sleep", lambda s: None); assert "MiB in use" in P.ready(None, "c/d", "rev")
     monkeypatch.setattr(P, "gpu_used_mib", lambda: 3); assert P.ready(None, "c/d", "rev") is None
 
-def test_sense_from_a_context_with_the_mock_models(monkeypatch):
+def test_sense_from_a_context_with_the_mock_models(monkeypatch, pipeline):
     """the whole path of a context: candidates asked with both methods, the families' scores combined into a choice,
     the chosen sense's value kept — with the pipeline's mock engine (its answers mean nothing; the path is what is tested)"""
     import sys
@@ -229,16 +276,16 @@ def test_gate_labels_of_dictionary_words_are_the_dictionary_s(work):
     lab = X._gate_call("labels", X.pipeline_dir(), X._subtlex(), *ws); tri = lambda x: "" if x is None else str(x)
     for w in ws: assert (tri(lab[w]["noun"]), tri(lab[w]["phys"]), tri(lab[w]["joint"]), lab[w]["route"]) == tuple(L.loc[w, ["noun", "phys", "joint", "route"]]), w
 
-def test_a_word_outside_the_gate_has_no_referent_value(monkeypatch):
+def test_a_word_outside_the_gate_has_no_referent_value(monkeypatch, pipeline):
     monkeypatch.setattr(X, "gate", lambda ws, progress=None: {w: dict(gate=False, basis="data") for w in ws})
     v = X.compute_many(["zzunseeable"], "ref")["zzunseeable"]
     assert v.status == "no_referent_value" and v.dist is None and v.basis == "data" and X.computed("zzunseeable", "ref")["status"] == "no_referent_value"
 
-def test_gate_not_checked_is_said_in_the_message(monkeypatch):
+def test_gate_not_checked_gives_no_referent_value(monkeypatch, pipeline):
     monkeypatch.setattr(X, "gate", lambda ws, progress=None: {w: dict(gate=None, basis=None, why="no GPU") for w in ws})
     monkeypatch.setattr(X, "_run_text", lambda ws, mode, ms: {"grefenstette": {"q": {w: [1 / 11] * 10 + [1 / 11 + .3] for w in ws}}})
     v = X.compute_many(["zzthing"], "ref")["zzthing"]
-    assert v.mode == "ref" and "gate could not be checked" in v.message and "no GPU" in v.message and v.basis is None
+    assert v.mode == "ref" and v.status == "gate_unknown" and v.dist is None and "could not be checked" in v.message and "no GPU" in v.message
 
 def test_text2colors_from_the_module_s_generator_gives_the_stored_values(work, tmp_path):
     """the trained generator with the vocabulary-only files = the stored method values (dictionary words asked as if new)"""

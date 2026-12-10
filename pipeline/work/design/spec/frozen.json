@@ -40,31 +40,6 @@
   "estimator_meta": "work/norms/estimate/estimator_meta.json",
   "estimates_all.csv_sha256_16": "523574dff3c37ef7"
  },
- "openclip": {
-  "model": "ViT-L-14",
-  "pretrained": "laion2b_s32b_b82k",
-  "labels": [
-   "a photo of a single object",
-   "a photo of a person",
-   "a logo or a picture of text",
-   "a poster, a book cover or a magazine cover",
-   "a photo of a scene with many things",
-   "a collage of several different pictures"
-  ],
-  "labels_sha256_16": "8a11e47f394cc58d",
-  "open_clip_version": "record at run (clip_tiles.py prints it)",
-  "status": "settled 2026-10-25: label sentences unchanged; photo labels kept, graphic labels left out; check on 46 referent words among the background captures (design/review_2026-10-23_code/openclip_check/)",
-  "keep_labels": [
-   "a photo of a single object",
-   "a photo of a person",
-   "a photo of a scene with many things"
-  ],
-  "left_out_labels": [
-   "a logo or a picture of text",
-   "a poster, a book cover or a magazine cover",
-   "a collage of several different pictures"
-  ]
- },
  "external_downloads": {
   "meodai_color_names": {
    "repo": "https://github.com/meodai/color-names",

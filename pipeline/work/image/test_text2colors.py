@@ -1,4 +1,4 @@
-"""CPU smoke test of text2colors_run.py (no PAT data, no download). Run: /opt/anaconda3/bin/python test_text2colors.py [scratch dir]
+"""CPU smoke test of text2colors_run.py (no PAT data, no download). Run: python test_text2colors.py [scratch dir]
 1 the authors' modules import; the released AttnDecoderRNN.forward fails at colour 0 as shipped
 2 generation on a tiny random model: shape, determinism per word, a text with a token outside the training text = no
   value (also when the token is in the dictionary), shares sum to 1, equal weight per palette colour (== mean of the LUT

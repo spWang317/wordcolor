@@ -42,9 +42,11 @@ def text_json():
     return _dumps(out, separators=(",", ":")).encode()
 
 def human_json(bundled_only=False):
-    """the human data found in the human-data folder, in the page's format (built on each request: the folder may change)."""
+    """the human data found in the human-data folder, in the page's format (built on each request: the folder may change).
+    dist: distributions · top: top colours only (NRC split by its words with one sense and with several) · rating: Binder
+    et al.'s colour rating (0–6)."""
     from . import human as H
-    out = {"dist": {}, "top": {}, "errors": {}}
+    out = {"dist": {}, "top": {}, "rating": {}, "errors": {}, "why_top_only": H.WHY_TOP_ONLY, "why_rating": H.WHY_RATING}
     for k in H.SETS:
         s = H.SETS[k]
         if k not in H.available() or (bundled_only and s["get"] != "bundled"): continue
@@ -53,11 +55,15 @@ def human_json(bundled_only=False):
         if s["kind"] == "dist":
             out["dist"][k] = {"label": s["label"], "mode": s["mode"], "asked": s["asked"], "bundled": s["get"] == "bundled", "words": T.index.tolist(),
                               "n": [None if pd.isna(x) else int(x) for x in T["n"]], "q": _f32(_shares(T[C]))}
+        elif s["kind"] == "top":
+            parts = [(k + "_one", T[T.senses == "one"], " — words with one sense"), (k + "_multi", T[T.senses == "several"], " — words with several senses")] \
+                if "senses" in T else [(k, T, "")]
+            for key, t, part in parts:
+                out["top"][key] = {"label": H.short(k) + part, "source": s["label"], "asked": s["asked"], "mode": s["mode"], "bundled": s["get"] == "bundled",
+                                   "words": t.index.tolist(), "top": [[C.index(c) for c in str(x).split("|") if c in C] for x in t.top]}
         else:
-            parts = [("nrc_one", T[T.senses == "one"], "NRC v0.92 — words with one sense"), ("nrc_multi", T[T.senses == "several"], "NRC v0.92 — words with several senses")] if k == "nrc" \
-                else [(k, T, "SWOW-EN — colour words among free associations")]
-            for key, t, label in parts:
-                out["top"][key] = {"label": label, "mode": s["mode"], "words": t.index.tolist(), "top": [[C.index(c) for c in str(x).split("|") if c in C] for x in t.top]}
+            out["rating"][k] = {"label": H.short(k), "source": s["label"], "asked": s["asked"], "mode": s["mode"], "bundled": s["get"] == "bundled",
+                                "words": T.index.tolist(), "v": _num(T["rating"], 3)}
     return _dumps(out, separators=(",", ":")).encode()
 
 def status_json():

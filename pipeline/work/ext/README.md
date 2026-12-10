@@ -8,8 +8,17 @@ that are our own is ignored by git.
 |---|---|
 | NRC Word–Colour Association Lexicon v0.92 | `ext/nrc/NRC-color-lexicon-senselevel-v0.92.txt` |
 | SWOW-EN (2018) | `ext/swow/SWOW-EN18/SWOW-EN.R100.20180827.csv` |
-| Jonauskaite et al. (2020) | `ext/jonauskaite2020/raw/888_ColourEmotion_30countries_Data_Wide_v1.0.csv` (then `ext/jonauskaite2020/parse_jonauskaite.py`) |
-| Sutton & Altarriba (2016) | the article PDF beside `ext/sutton2016/parse_sutton.py`, which writes `sutton_long.csv` and `sutton_11.csv` |
+| Jonauskaite et al. colour–emotion survey, OSF 2w6gh | `ext/jonauskaite2020/osf_2w6gh/x/DATA.csv` (then `ext/jonauskaite2020/parse_jonauskaite.py`; the 2020 release at `ext/jonauskaite2020/raw/888_ColourEmotion_30countries_Data_Wide_v1.0.csv` is optional: only the overlap count in `samples.json` reads it) |
+| Sutton & Altarriba (2016) | the article PDF at `../references/pdf/sutton2016_color_emotion_words_BRM.pdf` (from `work/`), read by `ext/sutton2016/parse_sutton.py`, which writes `sutton_long.csv` and `sutton_11.csv` |
+| Goodhew & Kidd (2017) | the article PDF, given to `ext/goodhew_kidd2017/extract_table5.py <pdf>`, which writes `ext/goodhew_kidd2017/table5_nonsyn.csv` |
+| Memory Colors (Norlund et al., 2021) | `ext/memory_colors_norlund2021/memory_colors.jsonl` |
+| Nadler et al. (2025), Study I | `ext/nadler2025_color_metaphor/color_word_survey_loop_data.csv` |
+| USF free association norms (Nelson et al.) | `ext/usf_norms/Cue_Target_Pairs.*` (the eight files of letter ranges) |
+| ColorConceptBench | `ext/colorconceptbench/UW71lab.csv`, `ext/colorconceptbench/uw71/<category>/<concept>_uw71_distribution.json` |
+| ImageNetVC, colour subset | `ext/imagenetvc/color.csv` |
+| McRae et al. (2005) feature norms | `ext/mcrae2005/x/McRae-BRM-InPress/CONCS_FEATS_concstats_brm.txt` |
+| Buchanan et al. (2019) feature norms (with the Vinson & Vigliocco rows) | `ext/buchanan2019/final_words_2017.xlsx` |
+| Binder et al. (2016) | `ext/binder2016/r/WordSet1_Ratings.xlsx` |
 | Keha et al. (2026), OSF project | `pilot/ext/keha/osf_full/twqys-osfstorage-archive/` (then `pilot/make_keha_counts.py`) |
 | gpt-cca | `ext/gptcca/gpt-cca-main/` (the repository) |
 | CoDa | `ext/coda/default_{train,validation,test}.jsonl`, `ext/coda/raw_repo/annotations.jsonl` (the halves: `ext/coda/coda_split.csv`) |

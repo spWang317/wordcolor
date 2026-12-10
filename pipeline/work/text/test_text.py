@@ -151,7 +151,7 @@ assert (q[i] > 0).sum() == (1 if npmi >= 0.5 else 0), (npmi, q[i])
 print(f"2a. Setlur apple–red NPMI by hand {npmi:.3f}; table row {np.round(q[i], 3).tolist()}; 'idea' (in corpus, no pair) →",
       "no signal" if (q[w.index("idea")] == 0).all() else q[w.index("idea")], "; 'zebra' (absent) →", "no value" if np.isnan(q[w.index("zebra")]).all() else "?")
 write_q(res, "ref", "grefenstette", *S.grefenstette(T)[:2])
-write_q(res, "assoc", "setlur", w, q); write_q(res, "assoc", "ozbal_mi", *S.ozbal_mi(T)[:2]); write_q(res, "assoc", "mohammad", *S.mohammad(T)[:2])
+write_q(res, "assoc", "setlur", w, q); write_q(res, "ref", "ozbal_mi", *S.ozbal_mi(T)[:2]); write_q(res, "assoc", "mohammad", *S.mohammad(T)[:2])
 # spelling per study: Grefenstette counts "Gray apple" (gray is in his list) as grey; Özbal MI ("grey" only) does not
 wc_, qc, _ = S.grefenstette(T); wo_, qo, _ = S.ozbal_mi(T); g = C11.index("grey")
 assert qc[wc_.index("apple")][g] > 0 and qo[wo_.index("apple")][g] == 0
@@ -198,7 +198,7 @@ if (pilot / "colour_bigrams.tsv").exists():
     (RT / "tables_meta.json").write_text(json.dumps(dict(orders=[1, 2], note="pilot 1-gram + 2-gram tables (10-16)")))
     rr = tmp / "real_q"
     w, q, i = S.grefenstette(RT); write_q(rr, "ref", "grefenstette", w, q, i)
-    w, q, _ = S.ozbal_mi(RT); write_q(rr, "assoc", "ozbal_mi", w, q)
+    w, q, _ = S.ozbal_mi(RT); write_q(rr, "ref", "ozbal_mi", w, q)
     print("3. real pilot 2-gram table: done (lines above)")
 
 # 4. merge.py on the synthetic text outputs (txt group only)

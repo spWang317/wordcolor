@@ -3,15 +3,14 @@
 2 splat histogram → shares == per-pixel trilinear LUT lookup
 3 captures(): a word in two roots keeps the earlier captured_at; sharded and flat layouts both read
 4 Lindner z == the rank-sum z computed directly with scipy for random bins
-5 extract → (mock CLIP labels) → to_q → merge.py: layout accepted; no value / no signal rows as defined; the referent value
-  recomputed from the captures equals the one from extract's stored tile_q
+5 extract → to_q → merge.py: layout accepted; every page-method row with a value sums to 1
 7 lookup-table alternatives: under WC_LUT=xkcd the stored splat histogram reads exactly as per-pixel lookup; under v1 it reads
   the v1 rule at the grid nodes; Lindner's table step from the stored full-precision palette equals the stage's own shares"""
 import ast, json, shutil, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np, pandas as pd
 HERE = Path(__file__).parent; sys.path.insert(0, str(HERE))
-import imgcore as I, lindner as L, rathore as R, clip_tiles as CT
+import imgcore as I, lindner as L, rathore as R
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(tempfile.mkdtemp()); OUT.mkdir(parents=True, exist_ok=True)
 PILOT = I.W / "pilot/shots_keha"
 
@@ -64,19 +63,9 @@ import extract as EX                                                            
 _real_nice = R.categorise_parraga
 R.categorise_parraga = lambda: (lambda im01: 1 + (np.arange(im01.shape[0] * im01.shape[1]).reshape(im01.shape[:2]) % 11))
 for r in I.captures([PILOT]).head(4).to_dict("records"): assert EX.one((r, p5))[1] == "ok"
-clip = OUT / "clip5"; shutil.rmtree(clip, ignore_errors=True); ws = []
-for f in sorted(p5.glob("??/*.npz")):
-    z = np.load(f); w = json.loads(str(z["meta"]))["word"]; ws.append(w); T = len(z["tile_n"])
-    lab = np.full(T, 2, np.int8) if w == ws[0] else rng.integers(0, 6, T).astype(np.int8)       # first word: graphic tiles only
-    I.save_npz_atomic(I.out_path(clip, w), probs=np.zeros((T, 6), np.float32), label=lab, meta=np.array("{}"))
-reff = OUT / "ref_words.txt"; reff.write_text("\n".join(ws))
+ws = [json.loads(str(np.load(f)["meta"]))["word"] for f in sorted(p5.glob("??/*.npz"))]
 import to_q; studies = OUT / "studies5"; shutil.rmtree(studies, ignore_errors=True)
-to_q.main(p5, studies, clip_dir=clip, ref_file=reff, roots=[PILOT])
-q = pd.read_parquet(studies / "ref/img__screenshot.parquet").set_index("word")
-for w in ws[1:]:                                                                # same value as the stored per-tile shares (main table)
-    z = np.load(I.out_path(p5, w)); lab = np.load(I.out_path(clip, w))["label"]; n = z["tile_n"]; o = np.isin(lab, CT.KEEP) & (n > 0)
-    assert (q.loc[w].to_numpy() == (n[o, None] * z["tile_q"][o]).sum(0) / n[o].sum()).all(), w
-assert q.loc[ws[0]].isna().all() and q.drop(ws[0]).notna().all().all(), "no photo tile must be 'no value'"
+to_q.main(p5, studies)
 for s in ["screenshot", "ozbal", "rathore"]:
     t = pd.read_parquet(studies / f"assoc/img__{s}.parquet").set_index("word"); v = t.to_numpy(float)
     assert np.allclose(np.nansum(v, 1)[np.isfinite(v).all(1)], 1), s
@@ -84,7 +73,7 @@ gate = OUT / "gate5.txt"; gate.write_text("\n".join(ws))
 r = subprocess.run([sys.executable, str(I.W / "merge/merge.py"), str(studies), str(OUT / "merged5"), "--gate", str(gate)], capture_output=True, text=True)
 assert r.returncode == 0, r.stderr[-2000:]
 v = pd.read_parquet(OUT / "merged5/values_main_assoc.parquet"); assert len(v) == 4 and {"g_img_black", "s_rathore_black"} <= set(v.columns)
-print("5 ok: extract → to_q → merge.py; referent word with no object tile = no value; Rathore with a stand-in categoriser")
+print("5 ok: extract → to_q → merge.py; Rathore with a stand-in categoriser")
 
 # 6 Özbal 125: nearest palette level per channel; GenColor palette on synthetic bins
 px = np.array([[0, 31, 30], [100, 130, 150], [255, 200, 191]])
@@ -101,6 +90,16 @@ sh = G.palette_shares(cols, wts)
 assert info["groups_kept"] == 2 and abs(sh.sum() - 1) < 1e-9 and sh[I.C11.index("red")] > sh[I.C11.index("green")] > 0
 cols0, w0, info0 = G.palette(np.array([0, 1]), np.array([red, green]), np.array([10, 10]))
 assert info0["groups_kept"] == 0 and np.isnan(G.palette_shares(cols0, w0)).all()
+# word_q: masks but no group of 3 → no signal (zeros); no mask at all → no value (NaN); groups → value
+zq = lambda t_, b_, n_, px: dict(img_t=np.array(t_, np.int32), img_b=np.array(b_, np.int32), img_n=np.array(n_, np.int64), image_px=np.array(px))
+q, st, _ = G.word_q(zq([0, 1], [red, green], [10, 10], [10, 10, 0])); assert st == "no_signal" and (q == 0).all(), st
+q, st, _ = G.word_q(zq([], [], [], [0, 0, 0])); assert st == "no_value" and np.isnan(q).all(), st
+q, st, _ = G.word_q(zq(T_, B_, N_, [1] * (max(T_) + 1))); assert st == "value" and abs(q.sum() - 1) < 1e-9, st
+# Rathore picture: page background cut to the bounding box of the picture pixels, overlay undone; all background → None
+bgt = np.tile(I.PAGE_BG.astype(np.uint8), (6, 8, 1)); pic = bgt.copy(); pic[1:5, 2:7] = 200
+assert I.rathore_input(bgt) is None and not I.rathore_box_is_full(pic) and I.rathore_input(pic).shape == (4, 5, 3)
+assert (I.rathore_input(pic) == I.undo_overlay(pic[1:5, 2:7])).all()
+full = np.full((6, 8, 3), 200, np.uint8); full[0, 0] = I.PAGE_BG; assert I.rathore_box_is_full(full) and (I.rathore_input(full) == I.undo_overlay(full)).all()
 f = _real_nice() if (R.W / "ext/parraga/ColourCategorisation").exists() else None
 if f is not None:
     assert (f(R.uw58_rgb()[None] )[0] == R.CATEGORY).all(), "NICE does not reproduce the authors' Category.csv"
@@ -110,7 +109,7 @@ else: print("6a SKIPPED: work/ext/parraga not present")
 import lindner as LN
 assert LN.TEMPLATES["monochromatic"] == [(0, -.3, .05), (0, 0, .3), (0, 0, 0), (0, -.3, .3), (0, 0, -.2)]
 assert LN.TEMPLATES["complementary"] == [(0, -.1, .3), (0, .1, -.2), (0, 0, 0), (.5, .2, -.2), (.5, 0, 0)]
-print("6 ok: Özbal 125 quantisation; GenColor palette (2 groups kept, red > green; no group of 3 images → no value)")
+print("6 ok: Özbal 125 quantisation; GenColor palette (2 groups kept, red > green); word_q no signal / no value / value; Rathore picture crop")
 # 7 lookup-table alternatives (subprocesses: WC_LUT is read at import)
 code7 = f'''import sys, numpy as np; sys.path.insert(0, {str(HERE)!r}); import imgcore as I, frozen as FZ
 row = I.captures([{str(PILOT)!r}]).iloc[0]; px = I.union_pixels(*I.load(row)); a = I.shares_from_splat(*I.splat(px))

@@ -17,7 +17,9 @@ def web(tmp_path):
 
 def test_plan_rows():
     rows = S.plan(); assert [r["key"] for r in rows] == ["packages", "model", "stopwords", "wordnet", *SETS, "norm_concreteness", "norm_zipf", "norm_sensorimotor"]
-    assert {r["key"] for r in rows if not r["auto"]} == {"coda", "jonauskaite", "sutton", "nrc", "swow"}   # CoDa comes with the dictionary
+    assert set(S.SOURCES) == {"keha", "gptcca"}                                           # the only human data fetched automatically
+    assert {r["key"] for r in rows if not r["auto"]} == set(SETS) - set(S.SOURCES)            # the rest: distributed with the dictionary, or by hand
+    assert all(r["state"] == "present" for r in rows if r.get("bundled"))
     assert all(r["state"] in ("present", "missing") and r["into"] for r in rows)
     assert all(set(S.SOURCES[k]) == set(SETS[k]["files"]) for k in S.SOURCES)
 
@@ -151,3 +153,23 @@ def test_function_word_list_is_fetched_not_bundled(web, tmp_path, monkeypatch):
     monkeypatch.setattr(S, "STOPWORDS_URL", url + "/right.zip"); S.run({"stopwords"}, wait=True)
     assert not S.JOB.snapshot()["errors"] and dest.read_text() == real and "the" in D.stopwords()
     D.stopwords.cache_clear()
+
+def test_havasi_parts_unpack_where_the_method_reads_them(tmp_path, monkeypatch):
+    """the ConceptNet edges and the NodeBox lists come as two archive files under their own licences; unpacked, they sit
+    where the Havasi method looks for them, and each part counts as in place on its own"""
+    import io, tarfile
+    from wordcolor import full as F, extra as X
+    assert {"conceptnet", "nodebox"} <= set(F.PARTS) and not any(d.startswith("havasi_ref") for d in F.PARTS["small"][3])
+    def tar(name, members):
+        p = tmp_path / f"{name}.tar"
+        with tarfile.open(p, "w") as t:
+            for m, data in members.items():
+                ti = tarfile.TarInfo(f"{name}/{m}"); ti.size = len(data); t.addfile(ti, io.BytesIO(data))
+        return p
+    full = tmp_path / "full"; monkeypatch.setattr(F, "full_dir", lambda: full)
+    F._unpack(tar("cwcd_compute_conceptnet", {"havasi_ref/edges.parquet": b"x", "havasi_ref/CONCEPTNET-LICENSE.txt": b"l"}), full)
+    st = F.state(); assert st["conceptnet"] and not st["nodebox"]
+    F._unpack(tar("cwcd_compute_nodebox", {"havasi_ref/nodebox/red.txt": b"apple", "havasi_ref/nodebox/LICENSE.txt": b"l"}), full)
+    assert F.state()["nodebox"]
+    (full / "havasi_ref/xkcd.db").write_bytes(b""); monkeypatch.setenv("WORDCOLOR_HAVASI", str(full / "havasi_ref"))
+    assert X.havasi_ref() == (full / "havasi_ref", full / "havasi_ref/nodebox", full / "havasi_ref/xkcd.db")

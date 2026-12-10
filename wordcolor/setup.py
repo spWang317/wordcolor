@@ -5,15 +5,16 @@ reporting progress and the time left.
     wordcolor setup --list     what is installed, what would be fetched, and how large it is
 
 Fetched automatically: the Python packages for text analysis and human data, the spaCy model, Open English WordNet, the
-two human data sets whose publishers offer a direct file download (gpt-cca, Keha et al.) and the three word norms. Each
-data file is checked against the hash of the file the dictionary was built or scored with. Data sets that need an account, a request form or an
-agreement stay manual: `wordcolor human` lists them."""
+two human data sets it fetches (gpt-cca, Keha et al.) and the three word norms. Each
+data file is checked against the hash of the file the dictionary was built or scored with. The other human data sets that
+are not distributed with the dictionary stay manual (an account, a request form, an agreement, or a page to save from):
+`wordcolor human` lists them."""
 import hashlib, importlib, importlib.util, os, re, subprocess, sys, threading, time, urllib.error, urllib.request
 from . import data as D
 
 UA = {"User-Agent": "wordcolor-setup"}
 PACKAGES = [("spacy", "spacy>=3.8,<3.9"), ("spacy_curated_transformers", "spacy-curated-transformers"), ("wn", "wn>=0.9"),
-            ("scipy", "scipy>=1.10"), ("openpyxl", "openpyxl>=3.1"), ("fitz", "pymupdf>=1.23"), ("matplotlib", "matplotlib>=3.7")]
+            ("scipy", "scipy>=1.10"), ("openpyxl", "openpyxl>=3.1"), ("matplotlib", "matplotlib>=3.7")]
 MODEL, MODEL_FALLBACK, MODEL_BYTES = "en_core_web_trf", "3.8.0", 457_000_000
 WORDNET, WORDNET_BYTES = "oewn:2024", 13_000_000
 STOPWORDS_URL, STOPWORDS_BYTES = "https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/stopwords.zip", 37_733
@@ -63,7 +64,7 @@ def plan():
     ]
     for k, s in SETS.items():
         auto = k in SOURCES
-        rows.append(row(key=k, section="human", label=s["label"], why=("association" if s["mode"] == "assoc" else "referent") + " · " + ("top colour only" if s["kind"] == "top" else "distribution"),
+        rows.append(row(key=k, section="human", label=s["label"], why=("association" if s["mode"] == "assoc" else "referent") + " · " + {"dist": "distribution", "top": "top colour only", "strength": "colour rating only"}[s["kind"]],
                         bytes=sum(n for _, n in SOURCES[k].values()) if k in SOURCES else None, est_s=2, state=set_state(k), auto=auto,
                         bundled=s["get"] == "bundled", link=s["where"], terms=s["terms"], how="" if auto else s.get("how", ""), files=", ".join(s["files"]), into=str(_dir(k))))
     for k, s in NORMS.items():

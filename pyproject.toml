@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "wordcolor"
 version = "0.1.0"
-description = "The Combined Word–Colour Dictionary (CWCD): word–colour associations of 36,684 English words as distributions over the 11 basic colour terms, combined from 21 published methods; lookup, recombination, text profiles and a local Word | Text screen"
+description = "The Combined Word–Colour Dictionary (CWCD): word–colour associations of 36,684 English words as distributions over the 11 basic colour terms, combined from 22 published methods; lookup, recombination, text profiles and a local Word | Text screen"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "PolyForm Noncommercial License 1.0.0 (code); the dictionary values are CC BY-NC 4.0" }
@@ -14,9 +14,9 @@ dependencies = ["numpy>=1.24", "pandas>=2.0", "pyarrow>=14"]
 
 [project.optional-dependencies]
 text = ["spacy>=3.8,<3.9", "spacy-curated-transformers"]
-human = ["wn>=0.9", "scipy>=1.10", "openpyxl>=3.1", "pymupdf>=1.23"]
+human = ["wn>=0.9", "scipy>=1.10", "openpyxl>=3.1"]
 plot = ["matplotlib>=3.7"]
-full = ["wordcolor[text,human,plot]", "scikit-learn==1.9.0", "joblib", "sentence-transformers>=3", "torch>=2", "transformers>=4.40", "open_clip_torch==4.2.1",
+full = ["wordcolor[text,human,plot]", "scikit-learn==1.9.0", "joblib", "sentence-transformers>=3", "torch>=2", "transformers>=4.40",
         "scikit-image>=0.22", "opencv-python-headless", "inflect==7.5.0", "selenium>=4", "Pillow", "scipy>=1.10"]   # words outside the dictionary: text and image groups, the referent gate
 all = ["wordcolor[text,human,plot]"]
 test = ["pytest"]

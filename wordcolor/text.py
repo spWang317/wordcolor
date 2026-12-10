@@ -10,7 +10,7 @@ Rules
   5. Words outside the dictionary are listed, and the share of counted words the dictionary covers is reported.
 With `prefer="human"` the profile is built from downloaded human data instead: only words that have a human distribution
 take part, each occurrence adds that distribution once (several sets for one word: their equal-weight mean), and the
-share of words covered is reported. NRC / SWOW top colours are tallied separately as votes, never mixed in.
+share of words covered is reported. The top colours of the top-colour sets are tallied separately as votes, never mixed in.
 """
 from dataclasses import dataclass, field
 import numpy as np, pandas as pd
@@ -47,7 +47,7 @@ class TextProfile:
     n_content: int = 0              # after stop words, numbers and unlisted names are left out
     n_counted: int = 0              # of those, words that took part
     coverage: float = None          # n_counted / n_content
-    top_votes: dict = field(default=None, repr=False)   # human source: {dataset: {colour: votes}} for NRC / SWOW
+    top_votes: dict = field(default=None, repr=False)   # human source: {dataset: {colour: votes}} for the top-colour sets
     def vector(self): return np.array([self.profile[c] for c in COLOURS]) if self.profile else np.full(11, np.nan)
 
 def _strength_table(mode, keep):

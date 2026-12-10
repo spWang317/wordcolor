@@ -2,7 +2,7 @@ The Combined Word–Colour Dictionary (CWCD) — licence of the values
 
 The dictionary values (the files values_*.parquet, methods_*.parquet, meta.json, lut_merged.npz, colour_names.csv
 and the tables derived from them, including the value files of the public page — not its human.json, which holds
-CoDa under Apache-2.0) are licensed under the
+the human data distributed with the dictionary under their own terms) are licensed under the
 
     Creative Commons Attribution-NonCommercial 4.0 International licence (CC BY-NC 4.0)
     https://creativecommons.org/licenses/by-nc/4.0/legalcode
@@ -16,5 +16,14 @@ to select the words, and the terms of the image search pages that were captured.
 and its terms.
 
 This licence covers the values only. The code has its own licence (see the repository). The human data that the
-module can show beside the values remain under their publishers' terms; of these only CoDa (Apache-2.0) is
-distributed with the dictionary (human/coda/, with its LICENSE and NOTICE).
+module can show beside the values remain under their publishers' terms. Seven of them are distributed with the
+dictionary, each in human/<set>/ with a NOTICE (and a LICENSE where the publisher supplies one): CoDa (Apache-2.0),
+ColorConceptBench, ImageNetVC and Jonauskaite et al. (CC BY 4.0), Nadler et al. (CC0 1.0), and the numbers of Table 5
+of Goodhew & Kidd (2017) and of Appendix 1, Table 6 of Sutton & Altarriba (2016). ColorConceptBench, Jonauskaite et al. and Nadler et al. are distributed as tables made from
+the published files; their NOTICE files say what was changed.
+
+The Havasi et al. values and the dictionary values were computed from ConceptNet 5.7 (CC BY-SA 4.0) and carry its
+attribution (ATTRIBUTION.md). The files of the archive that are other people's material keep their own terms and are
+not covered by this licence; ATTRIBUTION.md lists them. Two of them are archive files of their own: the ConceptNet
+edges the module reads (cwcd_compute_conceptnet.tar, CC BY-SA 4.0) and the NodeBox colour word lists
+(cwcd_compute_nodebox.tar, GPL v2), each with its licence text and a notice.

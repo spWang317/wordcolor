@@ -1,8 +1,8 @@
 """FROZEN — already run on 2026-10-19 (sutton_split.csv, nrc_split.csv; hashes in split_log.md); do not rerun. Words added to the
 dictionary later get their half by hash in work/eval/build_inputs.py.
 Lock Sutton & Altarriba 2016 and NRC into a fit half and a test half, before any values exist.
-Uses word names (and NRC sense counts) only, never colours. Used only by the 05 §3 comparison "weights fitted to human
-data" (fit on one half, score on the other). Main scoring of the published values uses all words.
+Uses word names (and NRC sense counts) only, never colours. The halves are used by the pilot-mode build of the
+scoring inputs (code checks before scoring). Main scoring of the published values uses all words.
 Sutton: 160 words; the 3 words whose distributions were printed while checking the parse (afraid, agony, angry) go to
 the fit half; the rest at random, seed fixed, to equal halves.
 NRC: words that are in our one-word lexicon (Lancaster ∩ Brysbaert); random within single-sense / multi-sense, seed fixed.

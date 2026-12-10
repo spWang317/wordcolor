@@ -1,4 +1,4 @@
-"""CPU smoke test of hu2022.py (+ hu2022_repro.py) with a tiny random network and synthetic screenshot tiles. Run: /opt/anaconda3/bin/python test_hu2022.py [scratch dir]
+"""CPU smoke test of hu2022.py (+ hu2022_repro.py) with a tiny random network and synthetic screenshot tiles. Run: python test_hu2022.py [scratch dir]
 1 soft_encode: rows sum to 1, k non-zero bins, the nearest bin is the largest; rebalance weights = Zhang's PriorFactor
 2 omega table: 25 lightness groups, rows sum to 1 and equal the direct eq. (3) computation at the group centre; group edges
 3 image_rating == brute-force per-pixel eqs. (2)-(3) summed over the foreground (annealed softmax, group lookup, 56 x 56)

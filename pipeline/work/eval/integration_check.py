@@ -11,9 +11,9 @@ inp = HERE / "inputs_pilot"; tmp = Path(sys.argv[1]) if len(sys.argv) > 1 else P
 if tmp.exists(): shutil.rmtree(tmp)
 shutil.copytree(inp, tmp)
 C11 = ["black", "blue", "brown", "grey", "green", "orange", "pink", "purple", "red", "white", "yellow"]
-STUDIES = {"assoc": {"img": ["screenshot", "rathore", "ozbal_img", "lindner"], "txt": ["grefenstette", "setlur", "ozbal_mi", "ozbal_lsa", "mohammad"],
+STUDIES = {"assoc": {"img": ["screenshot", "rathore", "ozbal_img", "lindner"], "txt": ["setlur", "ozbal_lsa", "mohammad"],
                      "llm": ["zhang__qwen", "zhang__olmo", "zhang__llama", "mukherjee__qwen", "mukherjee__olmo", "mukherjee__llama"]},
-           "ref": {"img": ["screenshot", "gencolor"], "txt": ["grefenstette", "quasimodo", "vicomte"], "llm": ["paik__qwen", "paik__olmo", "paik__llama"]}}
+           "ref": {"img": ["gencolor"], "txt": ["grefenstette", "ozbal_mi", "quasimodo", "vicomte"], "llm": ["paik__qwen", "paik__olmo", "paik__llama"]}}
 words = pd.read_csv(W / "lexicon/lexicon_words.csv", keep_default_na=False).word
 sys.path.insert(0, str(W / "norms/estimate")); from labels_io import read_labels, true
 L = read_labels(); gate = sorted(L.word[true(L.joint) & (L["Visual.mean"] >= 3.5).to_numpy()])          # gate words known from data

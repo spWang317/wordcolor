@@ -204,8 +204,8 @@ def gencolor_q(work, folder, words):
     for w in words:
         f = I.out_path(folder, w.replace(" ", "_"))
         if not f.exists(): res[w] = None; continue
-        z = np.load(f); cols, wts, info = G.palette(z["img_t"], z["img_b"], z["img_n"]); q = np.asarray(G.palette_shares(cols, wts), float).reshape(-1)
-        res[w] = [float(x) for x in q] if np.isfinite(q).all() else None
+        q, state, _ = G.word_q(np.load(f))                                   # the pipeline's rule: no mask → no value; no group → no signal (zeros)
+        res[w] = [float(x) for x in np.asarray(q, float).reshape(-1)] if state != "no_value" else None
     sys.stdout.write("\n@@RESULT@@" + json.dumps(res))
 
 if __name__ == "__main__":

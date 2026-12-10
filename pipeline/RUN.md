@@ -36,7 +36,9 @@ python merge/rebuild_dictionary.py --studies studies --released <folder with val
 It runs `merge/merge.py` on the per-method values and compares every shared column with the released tables. It ends
 with `PASS: the rebuilt dictionary is the released dictionary.` or lists the columns that differ. Besides the two folders
 it reads `norms/estimate/gate_words.txt` (the referent words) and `../capture_pkg/words.txt` (the order that defines the
-baseline words). `hashes/studies_sha256.txt` lists the sha256 of every per-method file.
+baseline words). `hashes/studies_sha256.txt` lists the sha256 of every per-method file. The comparison is exact: it
+passes with numpy 2.4.4 and pandas 3.0.3 (`environment/versions.md`); with numpy 1.26 and pandas 2.2 some rebuilt values
+differ from the released ones in the last digits (largest difference 3.6e-15).
 
 ## 4. Word list and referent gate
 ```
@@ -47,7 +49,8 @@ python norms/estimate/search_embed.py           # embedding estimators (five sen
 bash   norms/estimate/run_llms_server.sh        # language-model ratings (GPU); the _add, _add2, _physall scripts likewise
 python norms/estimate/search_combine.py         # the combined estimator
 python norms/estimate/gate_alternatives.py      # gate_words.txt and the four alternative gates
-python llm/make_referent_words.py               # llm/referent_words.txt
+python llm/make_referent_words.py --inputs <ref_inputs>   # llm/referent_words.txt: the gate words and the linked words of
+                                                # the referent-mode reference sets (<ref_inputs> from section 9)
 ```
 Check: the sha256 values under the gate keys of `design/spec/frozen.json`; the gate files here are the ones that were used.
 
@@ -60,9 +63,9 @@ repository; `lut/frozen.py` refuses to run with a table whose sha256 is not the 
   and `python lut/build_lut_xkcd_all.py`; compare `lut_xkcd.npz`.
 - The screenshot version was built from captured result pages of the colour names and cannot be rebuilt without them.
 - The merged table: put the `w2c` table (see MATERIALS) at `pilot/ext/w2c.mat`. **Copy the `lut/` folder to a temporary
-  place and run `python build_lut_ensemble.py` there** — the script rewrites `lut_merged.npz` — then compare the new file's
-  sha256 with `frozen.json`; if the bytes differ, compare the arrays (compression can differ between numpy versions). The
-  `lut_w2c.npz` it also writes is what `WC_LUT=w2c` needs.
+  place and run `python build_lut_ensemble.py --rebuild-frozen` there** — the script rewrites `lut_merged.npz` (without the
+  option it refuses to) — then compare the new file's sha256 with `frozen.json`; if the bytes differ, compare the arrays
+  (compression can differ between numpy versions). The `lut_w2c.npz` it also writes is what `WC_LUT=w2c` needs.
 - `python lut/eval_lut.py --open mylonas` repeats the check against Mylonas et al. (2026); the `--open lindsey` check
   needs data available only from its authors.
 
@@ -77,11 +80,11 @@ table turns it into shares of the 11 colours; the archive deposit holds these, s
 | image | Lindner et al. | `image/lindner.py z …`, `palette …` | captures | `image/lindner/` |
 | image | Lin et al. | `image/lin2013.py` (stages in the docstring) | captures, c3 | `image/pre_lin/`, `lin_values.parquet` |
 | image | comp-syn | `image/compsyn_method.py` | captures, comp-syn | `image/pre_compsyn/` |
+| image | Color2Vec | `image/color2vec.py calib`, `pre --bandwidth <h>`, `table --tf-out color2vec_tf.json` (stages in the docstring; tests `image/test_color2vec.py`) | captures, ISCC–NBS centroids (`ext/iscc_nbs/`) | `image/pre_color2vec/`, `color2vec_tf.json` |
 | image | Rathore et al. | `image/rathore.py` | captures, Rathore repository, Parraga | in `image/pre/` |
 | image | Özbal et al. (image), screenshot | `image/to_q.py` (section 7) | captures | in `image/pre/` |
 | image | Hu et al. | `image/hu2022.py train`, `readout --shard i/n`, `table` | captures, Zhang et al. weights, U²-Net, ColorConcept-Share | `image/hu_pre/`, checkpoint |
 | image | Text2Colors | `image/pat_check.py`, `image/text2colors_run.py train`, `generate`, `table` | PAT, GloVe 840B, Text2Colors code | `image/t2c_pre/`, trained generator |
-| image, referent | tile selection | `image/clip_tiles.py` | captures, OpenCLIP | `image/clip/` |
 | image, referent | GenColor | `image/gencolor.py --words <list> --out gencolor` | SD3 Medium, Grounding DINO, SAM | `image/gencolor/` |
 | text | n-gram counts | `text/ngram_pass.py`, `text/build_tables.py` | Google Books Ngram | count tables |
 | text | Setlur, Özbal (MI), Mohammad | `text/studies.py --tables <tables> --out studies` | count tables, Roget 1911 | — (writes `studies/`) |
@@ -97,16 +100,16 @@ service apply to them, and the captured images are not published.
 
 ## 7. Lookup-table step and merging
 ```
-python image/to_q.py --pre image/pre --clip … --roots <captures> --lindner … --gencolor … --compsyn … --lin … --out studies
+python image/to_q.py --pre image/pre --lindner … --gencolor … --compsyn … --lin … --out studies
+python image/color2vec.py table --pre image/pre_color2vec --out studies/assoc/img__color2vec.parquet --tf-out image/color2vec_tf.json
 python image/hu2022.py table … ;  python image/text2colors_run.py table --pre image/t2c_pre --out studies/assoc/img__text2colors.parquet
 python text/havasi.py q --out <havasi out> --qout studies ;  python text/word2color.py q --out <run folder> --qout studies
 for f in qwen olmo llama; do python llm/to_q.py --zhang llm/out_$f/zhang --mukherjee llm/out_$f/mukherjee --tag $f --out studies; done
 python merge/merge.py studies <merged_main> --variants main,nobaseline,colourZ,studyweight,seeds
 ```
-Lookup-table alternatives: the same table steps with `WC_LUT=xkcd`, `w2c` or `v1` into a `studies_lut_<alt>` folder, then
-`merge.py`. The referent-mode screenshot cells of the alternatives cannot be recomputed (the pictures they were read from
-were not kept); the deposit's `studies_lut_*` folders hold them. `hashes/merged_sha256.txt` lists the sha256 of every
-merged table that was scored.
+Lookup-table alternatives: the same table steps with `WC_LUT=xkcd` or `w2c` into a `studies_lut_<alt>` folder (the
+methods that do not read the table are copied from `studies/`), then `merge.py`; the deposit's `studies_lut_*` folders
+hold the result. `hashes/merged_sha256.txt` lists the sha256 of every merged table that was scored.
 
 ## 8. Senses
 The sense analysis uses the sense labels of the NRC lexicon, which is not redistributed.
@@ -126,22 +129,37 @@ python pilot/make_keha_counts.py                            # pilot/keha_counts.
 python eval/build_inputs.py --all --out <ref_inputs>
 python eval/assemble_score_inputs.py --ref-inputs <ref_inputs> --merged-main <merged_main> --senses <senses> --out <score_input>
 python eval/score.py <score_input> --out <report> --boot 2000
-python eval/reproduce.py --mode final --out <report>/e2
+python eval/reproduce.py --mode final --out <report>/e2 …      # the inputs of each check: eval/run_355.sh, last step
+python eval/floor_check.py <score_input> --out <report>/floor --check <report>/report_numbers.json --boot 2000
+python eval/u_coverage.py --values <merged_main> --out <report>
+python eval/cross_mode.py <score_input> --out <report>/cross_mode --check <report>/report_numbers.json --boot 2000
+python eval/value_facts.py --studies studies --values <merged_main> --out <report>/value_facts
 ```
 `results/report.md` is the report behind the paper. Its third line lists the sha256 of every input file: if your
 `<report>/report.md` lists the same hashes, your human-data inputs are the ones that were scored, without anyone having
 to publish them. The first line names the sha256 of `score.py` itself; the scoring code here is that file, byte for byte.
+The other reports name the sha256 of the script that wrote them in the same way:
+- `results/e2/reproduce.md` — `reproduce.py`, the reproduction checks;
+- `results/floor/report.md` — `floor_check.py`, the word-independent baseline;
+- `results/u_coverage.md` — `u_coverage.py`, where U and S are present;
+- `results/cross_mode/report.md` — `cross_mode.py`, the association value and the referent value of the same words
+  scored against the same data sets;
+- `results/value_facts/report.md` — `value_facts.py`, facts about the released values that need no human data.
+
+`eval/run_355.sh` is the order in which the referent values of the reference-set words outside the gate were added
+(`eval/add_referent_words.py`, checked by `eval/compare_refall.py`: the published tables unchanged) and the scoring was
+run.
 
 ## 10. What cannot be rerun, or will not give the same bytes
 - **Result pages** are those of 2026; a new capture gives other pages. The capture time of each word is in the deposit.
-- **The screenshot lookup table** and **the referent screenshot cells of the lookup-table alternatives** (section 7).
+- **The screenshot lookup table** (section 5).
 - **Materials available only from their authors**: the images and colour library of Hu et al. (the read-out step of the
   Hu method and its reproduction check), the gold data of Özbal et al. (one scoring line and its reproduction check), the
   naming data of Lindsey & Brown (one lookup-table check).
 - **GPU steps** are not bit-reproducible: sampled language-model answers, training of the Hu and Word2Color models, image
   generation. **Text2Colors** was trained without a fixed seed; the deposit holds the trained generator.
-- **Versions that were not recorded**: the language-model revision used by the referent gate's estimator, the installed
-  version of open_clip, the commit of the NodeBox lists, and the numpy and pandas versions of the merging run (L1 passes
+- **Versions that were not recorded**: the language-model revision used by the referent gate's estimator, the commit
+  of the NodeBox lists, and the numpy and pandas versions of the merging run (L1 passes
   with the versions in `environment/`).
 
 Every step after the deposited pre-table outputs reproduces the released values exactly; the steps before them depend
@@ -151,7 +169,7 @@ rerunning rather than for identical output.
 ## 11. Tests
 The tests are plain scripts: run `python <file>` in the script's own folder.
 - With the repository alone: `merge/test_merge.py`, `eval/test_prescoring.py`, `eval/test_reproduce.py`,
-  `text/test_word2color.py`, `image/test_sense_images.py`.
+  `eval/test_gates.py`, `eval/test_floor_check.py`, `eval/test_cross_mode.py`, `eval/test_value_facts.py`, `text/test_word2color.py`, `image/test_sense_images.py`.
 - With one material in place: `text/test_text.py` (Roget 1911), `llm/test_format.py` (gpt-cca), `eval/test_senses.py`
   (`llm/sense_items.csv`, rebuilt from NRC), `image/test_text2colors.py` (the Text2Colors code), `image/test_hu2022.py`
   (scikit-image and the Hu materials).

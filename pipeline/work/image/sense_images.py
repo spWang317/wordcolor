@@ -14,7 +14,7 @@ Stages, in order (the commands are in eval/FINAL_SCORING.md):
   expand    the per-query tables written by to_q.py and hu2022.py table → <out>/assoc/img__<study>.parquet, one row per id;
             a query listed in failed.txt gives a NaN row (no value); a query neither captured nor listed, or a captured query missing from a table, stops the run. Every image table of the main studies folder must be present.
 Usage: python3 sense_images.py plan --out sense_img
-       python3 sense_images.py link --out sense_img --pre pre --compsyn pre_compsyn --lin pre_lin [--hu hu_pre]
+       python3 sense_images.py link --out sense_img --pre pre --compsyn pre_compsyn --lin pre_lin [--hu hu_pre] [--color2vec pre_color2vec]
        python3 sense_images.py lindner --out sense_img --main-pre pre --main-palettes lindner/palettes.parquet
        python3 sense_images.py expand --out sense_img --main-studies ../studies --to ../studies_d4_img --roots <shots_sense>"""
 import argparse, json, shutil, sys
@@ -132,12 +132,12 @@ def expand(out, main_studies, to, roots, q_dir=None):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); s = ap.add_subparsers(dest="stage", required=True)
     for n in ("plan", "link", "lindner", "expand"): s.add_parser(n).add_argument("--out", default="sense_img")
-    l = s.choices["link"]; l.add_argument("--pre", required=True); l.add_argument("--compsyn", required=True); l.add_argument("--lin", required=True); l.add_argument("--hu")
+    l = s.choices["link"]; l.add_argument("--pre", required=True); l.add_argument("--compsyn", required=True); l.add_argument("--lin", required=True); l.add_argument("--hu"); l.add_argument("--color2vec")
     l = s.choices["lindner"]; l.add_argument("--main-pre", required=True); l.add_argument("--main-palettes", required=True)
     l = s.choices["expand"]; l.add_argument("--main-studies", required=True); l.add_argument("--to", required=True); l.add_argument("--roots", nargs="+", required=True); l.add_argument("--q")
     a = ap.parse_args()
     if a.stage == "plan": r = plan(a.out)
-    elif a.stage == "link": r = link(a.out, pre=a.pre, pre_compsyn=a.compsyn, pre_lin=a.lin, pre_hu=a.hu)
+    elif a.stage == "link": r = link(a.out, pre=a.pre, pre_compsyn=a.compsyn, pre_lin=a.lin, pre_hu=a.hu, pre_color2vec=a.color2vec)
     elif a.stage == "lindner": r = lindner(a.out, a.main_pre, a.main_palettes)
     else: r = expand(a.out, a.main_studies, a.to, a.roots, a.q)
     print(json.dumps(r, indent=1))

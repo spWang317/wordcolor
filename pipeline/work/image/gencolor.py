@@ -14,7 +14,8 @@ Filled where the paper is silent, simplest reading: grouping = leader rule (imag
 dominant bin's count across the word's images; an image joins the first group whose leader is within 12, else starts a
 group); "across all images" for k-means = the other colours of the kept groups, weighted by bin count, in CIELAB;
 centroids are count-weighted means in CIELAB; bin colour = bin centre. No overlay correction (no Google overlay).
-"No value" = no group of 3 or more images (the paper's own rule; includes words where no image has a mask).
+"No value" = no image with an object mask; "no signal" = masks but no group of 3 or more images (the paper's own
+threshold not met) — word_q.
 Pre-LUT output per word: per-image sparse 16³ bin counts (img_t, img_b, img_n) + per-image pixel counts.
 Images are not stored (seeds make them reproducible); about 265 k images for ~5,300 referent words.
 GPU only (SD3 Medium is gated on Hugging Face: accept the licence, HF_TOKEN in the environment).
@@ -79,7 +80,7 @@ def _de(a, b):
     return deltaE_ciede2000(np.broadcast_to(a, np.broadcast_shapes(a.shape, b.shape)), np.broadcast_to(b, np.broadcast_shapes(a.shape, b.shape)))
 
 def palette(img_t, img_b, img_n, seed=20261019):
-    """stored per-image bins → (palette colours in CIELAB (k×3), shares (k,), info). Empty palette → no value."""
+    """stored per-image bins → (palette colours in CIELAB (k×3), shares (k,), info). Empty palette = no group of three images."""
     from sklearn.cluster import KMeans
     imgs = sorted(set(img_t.tolist())); H = {i: (img_b[img_t == i], img_n[img_t == i]) for i in imgs}
     dom = {i: int(H[i][0][H[i][1].argmax()]) for i in imgs}
@@ -119,6 +120,16 @@ def palette_shares(cols_lab, wts):
     from skimage.color import lab2rgb
     rgb = np.clip(lab2rgb(np.asarray(cols_lab).reshape(-1, 1, 3)).reshape(-1, 3) * 255, 0, 255)       # real values: the LUT is trilinear
     v = np.asarray(wts) @ I.lut(rgb); return v / v.sum()
+
+def word_q(z):
+    """one GenColor file → (11 shares, state, info). No image with an object mask → no value (NaN, "no_value"); masks but
+    no group of three or more images → no signal (zeros, "no_signal": the method's own threshold is not met, section
+    2.2.4); otherwise the palette's table shares ("value"). The one rule for to_q.py and the module."""
+    info = dict(images=int(len(z["image_px"])), images_with_mask=int((np.asarray(z["image_px"]) > 0).sum()))
+    if info["images_with_mask"] == 0: return np.full(11, np.nan), "no_value", info
+    cols, wts, pinfo = palette(z["img_t"], z["img_b"], z["img_n"]); info.update(pinfo)
+    if len(wts) == 0: return np.zeros(11), "no_signal", info
+    return palette_shares(cols, wts), "value", info
 
 def word_values(word, n_images, models):
     """one word → per-image sparse 16³ bin counts of the mask pixels (pre-LUT output) and pixel counts."""

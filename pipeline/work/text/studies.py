@@ -8,8 +8,9 @@ Reads the shared n-gram tables (build_tables.py) and the local resource files. "
               counts summed → shares (the paper leaves the representation open, p.91). Presence = 1-gram count > 0.
   setlur      Setlur & Stone 2016: "<word> <colour>" only, colour list with "gray" (p.3), C = 1, per year 1920–2006 NPMI = log[p(w,c)/(p(w)p(c))] /
               −log p(w,c) with p = count_y / N_y; per colour the maximum over years; keep ≥ 0.5, others 0; shares.
-  ozbal_mi    Özbal et al. 2011 eq. 3: MI(C,W) = f(C,W) / (f(C)·f(W)) with "<colour> <word>" 2-grams (no log, as printed; "grey");
-              shares. Presence = 1-gram count > 0.
+  ozbal_mi    Özbal et al. 2011 eq. 3, referent mode: MI(C,W) = f(C,W) / (f(C)·f(W)) with "<colour> <word>" 2-grams (no log,
+              as printed; "grey"); shares. Presence = 1-gram count > 0. --repro-out also writes the same values over the
+              whole dictionary for the reproduction check.
   mohammad    Mohammad 2011 §8.2 / Table 7 (e): the words of every Roget 1911 category containing the word (union, each
               once); colour co-occurrence counts within a four-word window (distance 1–4, both orders) summed over that
               union ("grey", Table 6) → shares, as in the original (no smoothing). Present = the word is in Roget (single-word entry).
@@ -18,7 +19,7 @@ Reads the shared n-gram tables (build_tables.py) and the local resource files. "
               A subject without a hasColor fact read by the colour-word list has no value (the knowledge base does not
               say) — the same rule as ViComTe.
   vicomte     Zhang et al. 2022: color-dist.jsonl (12 classes incl. silver); silver → its colour-word-list shares; shares.
-Usage: python studies.py --tables T --out OUT [--quasimodo FILE] [--vicomte FILE] [--only a,b]
+Usage: python studies.py --tables T --out OUT [--quasimodo FILE] [--vicomte FILE] [--only a,b] [--repro-out DIR]
 Each n-gram study stops unless tables_meta.json lists the orders it reads (grefenstette, setlur, ozbal_mi: 1–2; mohammad:
 2–5, which a build_tables.py --orders 1,2 build does not have). <out>/text_studies_log.json is append-only: one entry per
 study and run, with the tables' path, orders, .done-record hash and tables_meta.json sha256.
@@ -82,9 +83,12 @@ def setlur(T):
                 max_year_count_median=float(years_of_max[years_of_max.npmi >= 0.5].n.median()) if (years_of_max.npmi >= 0.5).any() else None)
     return words, q, info
 
-def ozbal_mi(T):
+def ozbal_mi(T, mode="ref"):
+    """referent mode (the "<colour> <word>" phrase reads the colour said of the thing the word names). mode="assoc" gives
+    the same values over the whole dictionary — the input of the reproduction check (Özbal's gold standard has words
+    outside the referent set)."""
     require_orders(T, NEED["ozbal_mi"], "ozbal_mi")
-    words = words_for("assoc"); present = presence(T, words)
+    words = words_for(mode); present = presence(T, words)
     p = load(T, "pairs"); p = p[(p.distance == 1) & (p.order == "cw")]
     u = load(T, "unigrams").set_index("word").n
     F = matrix(p, words, "ozbal_mi")
@@ -144,6 +148,7 @@ def vicomte(path):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--tables"); ap.add_argument("--out", required=True)
     ap.add_argument("--quasimodo"); ap.add_argument("--vicomte"); ap.add_argument("--only")
+    ap.add_argument("--repro-out", help="folder for the whole-dictionary Özbal MI table read by eval/reproduce.py (outside the mode folders merge.py reads)")
     a = ap.parse_args(); only = set(a.only.split(",")) if a.only else None
     run = lambda k: only is None or k in only
     # <out>/text_studies_log.json is append-only: an entry is added right after each table is written, with the run time
@@ -157,6 +162,9 @@ if __name__ == "__main__":
     for k in TAB: require_orders(a.tables, NEED[k], k)                         # before anything is written
     prov = tables_provenance(a.tables) if TAB else None
     for k in TAB:
-        w, q, i = globals()[k](a.tables); logged(write_q(a.out, "ref" if k == "grefenstette" else "assoc", k, w, q, i), prov)
+        w, q, i = globals()[k](a.tables); logged(write_q(a.out, "ref" if k in ("grefenstette", "ozbal_mi") else "assoc", k, w, q, i), prov)
+    if a.tables and run("ozbal_mi") and a.repro_out:                         # the whole-dictionary table for reproduce.py, outside the mode folders
+        w, q, i = ozbal_mi(a.tables, "assoc"); Path(a.repro_out).mkdir(parents=True, exist_ok=True)
+        pd.DataFrame(q, columns=C11).assign(word=w)[["word"] + C11].to_parquet(Path(a.repro_out) / "txt__ozbal_mi_dictionary.parquet", index=False)
     if a.quasimodo and run("quasimodo"): w, q, i = quasimodo(a.quasimodo); logged(write_q(a.out, "ref", "quasimodo", w, q, i), dict(file=str(Path(a.quasimodo).resolve())))
     if a.vicomte and run("vicomte"): w, q, i = vicomte(a.vicomte); logged(write_q(a.out, "ref", "vicomte", w, q, i), dict(file=str(Path(a.vicomte).resolve())))

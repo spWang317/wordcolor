@@ -11,8 +11,10 @@ Definitions follow the authors' code, because the weights were fitted with it:
   (`Category.csv`, values below);
   estimate â_j = 0.13629966 + 0.13731228·sector(i1)_j + 0.12712168·sector(i6)_j + 0.31100729·category(i1)_j
   (`getWeightsAllFruits.ipynb`, features 54 · 179 · 180).
-The tile is the authors' "image": overlay undone like every screenshot method; no background removal
-(the authors' fixed 100×100 grid cannot drop pixels — the one exception).
+The picture given to the code is the tile cut to the bounding box of its non-page-background pixels, overlay undone
+(imgcore.rathore_input): the page background is a by-product of cutting tiles out of the results page, and the original
+study read whole pictures; the authors' processing itself is unchanged. A tile with no picture pixel has no features (NaN).
+Other target colour sets (BCP-37 for the reproduction of Exp. 3) pass `targets` (CIELAB) and `category` (Parraga numbers).
 UW-58 colours: gpt-cca repository `experiments/data/uw58.json` (MIT; Rathore's UW-58 set, sRGB 0–1)."""
 import json, re
 from pathlib import Path
@@ -29,23 +31,27 @@ def uw58_rgb():
     return np.array([[d[str(k)]["r"], d[str(k)]["g"], d[str(k)]["b"]] for k in range(58)], float)   # 0–1
 
 _T = {}
+def targets_from_lab(lab):
+    lab = np.asarray(lab, float); return dict(L=lab[:, 0], C=np.hypot(lab[:, 1], lab[:, 2]), H=np.degrees(np.arctan2(lab[:, 2], lab[:, 1])))
 def _targets():
     if not _T:
         from skimage.color import rgb2lab
-        lab = rgb2lab(uw58_rgb().reshape(-1, 1, 3)).reshape(-1, 3)
-        _T["L"], _T["C"], _T["H"] = lab[:, 0], np.hypot(lab[:, 1], lab[:, 2]), np.degrees(np.arctan2(lab[:, 2], lab[:, 1]))
+        _T.update(targets_from_lab(rgb2lab(uw58_rgb().reshape(-1, 1, 3)).reshape(-1, 3)))
     return _T
 
-def sector(lab_px):
-    """lab_px (n×3) → 58 sector features (share of pixels within the tolerance of each UW-58 colour)."""
-    if len(lab_px) == 0: return np.full(58, np.nan)
-    T = _targets(); L, C, H = lab_px[:, 0:1], np.hypot(lab_px[:, 1:2], lab_px[:, 2:3]), np.degrees(np.arctan2(lab_px[:, 2:3], lab_px[:, 1:2]))
+def sector(lab_px, T=None):
+    """lab_px (n×3) → sector features (share of pixels within the tolerance of each target colour; UW-58 by default)."""
+    T = _targets() if T is None else T
+    if len(lab_px) == 0: return np.full(len(T["L"]), np.nan)
+    L, C, H = lab_px[:, 0:1], np.hypot(lab_px[:, 1:2], lab_px[:, 2:3]), np.degrees(np.arctan2(lab_px[:, 2:3], lab_px[:, 1:2]))
     dL, dC, dH = np.abs(L - T["L"]), np.abs(C - T["C"]), np.abs(H - T["H"])
     hit = ((dL <= 40) & (dC <= 40) & (dH <= 40)) | ((dL <= 40) & (dC <= 2.5))
     return hit.mean(0)
 
-def features(tile_rgb, categorise=None):
-    """one tile (uint8 h×w×3) → dict of 58-vectors: sec_i1, sec_i6, cat_i1 (NaN when no categoriser is given)."""
+def features(tile_rgb, categorise=None, targets=None, category=None):
+    """one picture (uint8 h×w×3) → dict of vectors over the target colours (UW-58 by default): sec_i1, sec_i6, cat_i1
+    (NaN when no categoriser is given). targets = targets_from_lab(Lab of the set), category = their Parraga numbers."""
+    category = CATEGORY if category is None else np.asarray(category)
     from skimage.transform import resize
     from skimage.color import rgb2lab, rgb2gray
     from skimage.segmentation import morphological_chan_vese
@@ -54,11 +60,11 @@ def features(tile_rgb, categorise=None):
     i1 = lab[27:72, 27:72].reshape(-1, 3)
     init = np.zeros((100, 100), np.int8); init[1:-1, 1:-1] = 1
     m = morphological_chan_vese(rgb2gray(im), num_iter=500, init_level_set=init).astype(bool)
-    out = dict(sec_i1=sector(i1), sec_i6=sector(lab[m]), i6_pixels=np.array(int(m.sum())))
-    if categorise is None: out["cat_i1"] = np.full(58, np.nan)
+    out = dict(sec_i1=sector(i1, targets), sec_i6=sector(lab[m], targets), i6_pixels=np.array(int(m.sum())))
+    if categorise is None: out["cat_i1"] = np.full(len(category), np.nan)
     else:
         cat = categorise(im)[27:72, 27:72].reshape(-1)                                # Parraga numbers 1–11 per pixel
-        out["cat_i1"] = (cat[:, None] == CATEGORY[None, :]).mean(0)
+        out["cat_i1"] = (cat[:, None] == category[None, :]).mean(0)
     return out
 
 def estimate(sec_i1, sec_i6, cat_i1):

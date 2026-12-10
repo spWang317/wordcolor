@@ -1,6 +1,6 @@
 # The Combined Word–Colour Dictionary (CWCD) — module `wordcolor`
 
-The Combined Word–Colour Dictionary (CWCD) gives the word–colour associations of 36,684 English words as distributions over the 11 basic colour terms, combined from 21 published methods.
+The Combined Word–Colour Dictionary (CWCD) gives the word–colour associations of 36,684 English words as distributions over the 11 basic colour terms, combined from 22 published methods.
 Each word has a value in **association** mode (the colours a word brings to mind) and, for 5,235 words, in **referent** mode
 (the colours of the thing the word names), with two numbers for choosing words: **S** (how distinct the colour association is)
 and **U** (how far the three method groups — images, text, language models — agree). Also written *word-color association*.
@@ -20,7 +20,7 @@ Command line: `wordcolor` (the screen) · `wordcolor setup` · `wordcolor doctor
 
 ## Two ways to use it
 1. **The public page** — nothing to install: open the link and look words up (all values, the three groups, the method
-   values, CoDa as human data).
+   values, the human data distributed with the dictionary).
 2. **On your own computer** — everything: text analysis with base forms and parts of speech, leaving methods out, tables
    for many words, the other human data sets. Download the release bundle, unpack it and double-click
    **Start Word Colour.command** (macOS, Linux) or **Start Word Colour.bat** (Windows). The first start prepares a private
@@ -51,7 +51,8 @@ words whose S is at or below a level the user sets on the U card (0 unless chang
 A word can have **no value** in different ways, and they are kept apart: `not_in_dictionary`; `no_referent_value` (the
 word is not a noun naming a physical thing); `no_value` (none of the methods that take part has a value for it — this
 happens when methods are left out); `no_signal` (computed, no colour above the baseline); and, with `prefer="human"`,
-`no_human_data`. Nothing is put in the place of a missing value.
+`no_human_data`; for a word outside the dictionary in referent mode, `gate_unknown` (the referent gate could not be
+checked on this computer). Nothing is put in the place of a missing value.
 
 ## Words outside the dictionary and word senses
 A word that is not in the dictionary can be computed on your own computer: the module runs the same methods on the
@@ -75,21 +76,24 @@ against the dictionary's words recombined from the same methods. What runs where
 
 | group | association mode | referent mode | needs |
 |---|---|---|---|
-| text | Setlur, Özbal MI, Mohammad · Havasi · Özbal LSA · Word2Color | Grefenstette · Quasimodo, ViComTe | the count tables and reference files from the archive; Özbal LSA reads your own copy of the British National Corpus |
-| image | screenshot, Özbal, Rathore, Lin, comp-syn, Lindner, Hu · Text2Colors | screenshot (photo tiles) · GenColor | Google Chrome (one search page is captured per word); reference files from the archive; GenColor needs a GPU |
+| text | Setlur, Mohammad · Havasi · Özbal LSA · Word2Color | Grefenstette, Özbal MI · Quasimodo, ViComTe | the count tables and reference files from the archive; Özbal LSA reads your own copy of the British National Corpus |
+| image | screenshot, Özbal, Rathore, Lin, comp-syn, Lindner, Color2Vec, Hu · Text2Colors | GenColor | Google Chrome (one search page is captured per word; the capture stops when less than 8 GB of disk is free, and the reason is written to `computed/image/capture_log.txt`); reference files from the archive; Color2Vec needs scikit-learn; GenColor needs a GPU |
 | language models | Zhang, Mukherjee (three models) | Paik (three models) | a GPU with about 24 GB of memory; models are downloaded one at a time and removed after use |
 
 - **Referent gate.** A word gets a referent value only if it is a noun naming a visible physical thing. The labels come
   from SUBTLEX-US and WordNet; where they do not decide, and for the visual strength of a word without a Lancaster
   rating, the dictionary's estimator is used, which asks three language models (GPU, about 40 GB for the largest). Where
-  the gate cannot be checked the value is computed and the note says that the gate was not checked.
+  the gate cannot be checked on this computer the word gets no referent value (`gate_unknown`, with what is missing).
 - **Senses** are association-mode values from the image and language-model groups. The senses computed with the
   dictionary (10,426 senses of 2,285 words) are looked up without computing (`extra.sense_value`).
 - **Zhang's method** asks many words in one prompt, so its value for a word depends in part on the other words asked.
 - Computed values are kept in `<data folder>/computed/`, apart from the dictionary files, with the date.
 - The reference files come from the archive record: `wordcolor setup --full` fetches them (or only some parts:
-  `--full small,lindner,word2color,survey`), checks each file against its sha256 and unpacks it into `<data folder>/full/`.
-  The colour-survey answers that the Havasi method reads are fetched from their publisher (xkcd.com), not from the archive.
+  `--full small,conceptnet,nodebox,lindner,word2color,survey`), checks each file against its sha256 and unpacks it into
+  `<data folder>/full/`. The ConceptNet edges (`conceptnet`, CC BY-SA 4.0) and the NodeBox colour word lists (`nodebox`,
+  GPL v2) that the Havasi method reads are separate archive files under their own licences, each with its licence text
+  and a notice; the other archive files are CC BY-NC 4.0. The colour-survey answers that the Havasi method reads are
+  fetched from their publisher (xkcd.com), not from the archive.
 - Python packages: `pip install -e ".[full]"` for the text and image groups and the gate; the language-model steps run in
   a Python with vLLM, transformers and diffusers (`WORDCOLOR_LLM_PYTHON`), which may be another environment.
 - Folders (each can be set with the variable named): `full/ngram_tables` (`WORDCOLOR_NGRAM`), `full/ref_tables`
@@ -107,10 +111,22 @@ referent value take part. The result reports the words outside the dictionary an
 
 ## Human data
 Published human data can be shown beside the values (`lookup(..., prefer="human")`, `join_human`, the Human data switch
-on the screen). Only CoDa (Apache-2.0) comes with the dictionary. Every other set stays with its publisher: `wordcolor human`
-(or the Setup panel of the screen) lists where to get each, under what terms, and the folder to put it in. The files are
-converted on your computer with the rules used when the dictionary was scored. NRC and SWOW give a word's top colour only
-and are never averaged with the distribution sets.
+on the screen). Seven sets come with the dictionary, each with a NOTICE (and the licence text where its publisher supplies one): CoDa
+(Apache-2.0), ColorConceptBench, ImageNetVC and Jonauskaite et al. (CC BY 4.0), Nadler et al. (CC0 1.0; a table of answer
+counts made from the published responses), and the numbers of Goodhew & Kidd's Table 5 and of Sutton & Altarriba's
+Table 6. Every other set stays with its publisher: `wordcolor human` (or the
+Setup panel of the screen) lists where to get each, under what terms, and the folder to put it in. The files are
+converted on your computer with the rules used when the dictionary was scored; sets of referent mode keep the words that
+have a referent value.
+
+| kind | sets | what the module gives |
+|---|---|---|
+| distribution | CoDa, ColorConceptBench (referent); Keha et al., gpt-cca, Jonauskaite et al., Nadler et al., Goodhew & Kidd, Sutton & Altarriba (association) | 11 shares and the number of respondents |
+| top colour only | ImageNetVC, Memory Colors, the feature norms of McRae et al., Buchanan et al. and Vinson & Vigliocco (referent); NRC, SWOW-EN, USF (association) | the most frequent colour(s) |
+| colour rating | Binder et al. (referent) | the mean rating (0–6) of having a characteristic or defining colour |
+
+Top-colour sets are never averaged with the distribution sets, and the colour rating is shown on its own
+(`human_values(...)["strength"]`, `join_human(..., "binder")` → `binder_colour_rating`).
 
 ## Install (development)
 ```
@@ -119,12 +135,11 @@ wordcolor setup                # fetches the rest in one step, with progress and
 wordcolor doctor
 ```
 `wordcolor setup` (and the “Download and install” button in the screen's Setup panel) fetches the Python packages that are
-missing, the spaCy model, Open English WordNet, the two human data sets with a direct download (gpt-cca, Keha et al.) and
-the three word norms, and puts each where the module looks for it. The four data sets that need an account, a request
-or an agreement stay manual (`wordcolor human`).
+missing, the spaCy model, Open English WordNet, the two human data sets it fetches (gpt-cca, Keha et al.) and
+the three word norms, and puts each where the module looks for it. The other human data sets that are not distributed with
+the dictionary stay manual (`wordcolor human`).
 
-A data file is used only if it is the file the dictionary was built or scored with (its sha256; for the Sutton &
-Altarriba article, whose PDF differs between downloads, the table read from it). A file with other content under the
+A data file is used only if it is the file the dictionary was built or scored with (its sha256). A file with other content under the
 expected name is reported as *different* and is not used. If your computer's name server cannot find a download host,
 the address is asked of a public resolver (Cloudflare, then Google; only the host name is sent, and never when a proxy
 is set); the connection is still checked against the host's certificate.
@@ -136,7 +151,7 @@ yourself opens with its button.
 | what | folder | change it with |
 |---|---|---|
 | dictionary files | `./data` beside the package, else `~/.wordcolor/data` | `WORDCOLOR_DATA` |
-| human data | `<data folder>/human/<data set>/` (CoDa always in the dictionary folder) | `WORDCOLOR_HUMAN` |
+| human data | `<data folder>/human/<data set>/` (the sets distributed with the dictionary always in the dictionary folder) | `WORDCOLOR_HUMAN` |
 | word norms | `<data folder>/norms/` | `WORDCOLOR_NORMS` |
 | spaCy model, Python packages | the Python environment the module runs in | — |
 | Open English WordNet | `~/.wn_data`; the start files keep it inside the folder | `WORDCOLOR_WN` |
@@ -150,17 +165,22 @@ checked against `MANIFEST.sha256`.
 
 ## Public page (no installation)
 `python build_site.py` writes `site/`: the same screen as plain files for any static host. It holds the dictionary values and,
-of the human data, CoDa only. That page has the Word tab; analysing a text is done by the installed module. The page makes no request to any other site.
+of the human data, the sets distributed with the dictionary. That page has the Word tab; analysing a text is done by the installed module. The page makes no request to any other site.
 
 ## Licence and attribution
 - **Values:** CC BY-NC 4.0 (non-commercial) — `LICENSE-DATA`. They are non-commercial because some materials they were
   computed with are: the Stable Diffusion 3 Medium model and the captured image search pages were used for
   non-commercial research, and the concreteness norms and SUBTLEX-US carry non-commercial terms.
-- **Sources:** `ATTRIBUTION.md` lists every material and its terms (Google Books Ngram, ConceptNet — CC BY-SA 4.0 for the
-  Havasi et al. columns —, Quasimodo, ViComTe / Visual Genome, Open English WordNet, Llama and the others).
+- **Sources:** `ATTRIBUTION.md` lists every material and its terms (Google Books Ngram, ConceptNet, Quasimodo, ViComTe /
+  Visual Genome, Open English WordNet, Llama and the others). The values computed from ConceptNet (the Havasi et al.
+  columns and the dictionary values) are CC BY-NC 4.0 with ConceptNet's attribution; the ConceptNet edges and the NodeBox
+  word lists that the module reads are separate archive files under CC BY-SA 4.0 and GPL v2.
   `MATERIALS.md` says where to obtain the materials that are not redistributed, for rerunning the pipeline.
-- **Human data:** only CoDa (Apache-2.0) comes with the dictionary, unchanged, with its licence and notice. The other
-  sets stay with their publishers and under their terms.
+- **Human data:** the seven sets distributed with the dictionary keep their own terms (CoDa Apache-2.0; ColorConceptBench,
+  ImageNetVC and Jonauskaite et al. CC BY 4.0; Nadler et al. CC0 1.0; Goodhew & Kidd and Sutton & Altarriba: numbers of
+  published tables), each
+  with a NOTICE that says where it comes from and what was changed (`data/human/<set>/`). The other sets stay with their
+  publishers and under their terms.
 - **Code:** PolyForm Noncommercial License 1.0.0 (`LICENSE`): free to use, change and share for non-commercial purposes
   (research, teaching, personal use, non-commercial organisations). The code is non-commercial for the same reason as
   the values. Third-party code and models that the pipeline uses keep their own licences.
@@ -175,11 +195,16 @@ recomputing the paper's tables once you have fetched the human data, and rerunni
 
 ## For the maintainer
 - `build_data.py` writes `data/` from the merged values (`work/merged_main`, `work/studies`); it imports the merging code
-  and changes nothing. `data/` is not in the code repository. The bundle for the archive is written by `build_release.py`, which copies a
-  fixed list of files (the values, `MANIFEST.sha256`, CoDa with its licence and notice, `LICENSE-DATA`,
+  and changes nothing. It and `build_human.py` read the pipeline's `work/` folder: `pipeline/work/` in this repository
+  (with the merged values and the downloaded materials put where `pipeline/RUN.md` says), or the module folder's parent
+  when the module sits inside `work/`. The human data distributed with the dictionary are written by `build_human.py` (called by
+  `build_data.py`, or run on its own), which stops if a file is not the one named in `wordcolor/human.py`. `data/` is not in the code repository. The bundle for the archive is written by `build_release.py`, which copies a
+  fixed list of files (the values, `MANIFEST.sha256`, the human data distributed with the dictionary with their licences and
+  notices, `LICENSE-DATA`,
   `ATTRIBUTION.md`); the data folder itself is never packed, because a working installation also keeps fetched human
   data, norms and tables converted from them there.
-- `tests/` (`pytest`; they read the dictionary files from `./data`, and the comparisons with the pipeline's own outputs
+- `tests/` (`pytest`; they read the dictionary files from `./data` — without them only the tests that need no dictionary
+  files run and the others are skipped with the reason — and the comparisons with the pipeline's own outputs
   run where those are — set `WORDCOLOR_PROJECT`): lookup = released table; `exclude=` = the merging code run on the reduced set of methods (9 cases);
   S and U recomputed from the method values = stored; text profile = hand computation; human converters = the scoring
   inputs (only where the official files are held; values are compared, never printed); the local server.

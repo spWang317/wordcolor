@@ -8,7 +8,7 @@ Outputs: data/lut_w2c.npz, data/lut_merged.npz (3 sources), data/checkpoints_ens
 import sys
 from pathlib import Path
 import hashlib as _h, sys as _s
-_FROZEN = "761dc88e1f77e01cb7b7ac33d1d45b65c6a268b37212502c88e93caa50b9dc9f"   # data/lut_merged.npz, frozen
+_FROZEN = "e6c90105bfdef2ad00ab303ffebee318952e73a6bfecb9181d1f98678f8e3f79"   # data/lut_merged.npz, frozen (= lut_merged.npz_sha256 in design/spec/frozen.json)
 if "--rebuild-frozen" not in _s.argv and (Path(__file__).parent / "data/lut_merged.npz").exists() and \
         _h.sha256((Path(__file__).parent / "data/lut_merged.npz").read_bytes()).hexdigest() == _FROZEN:
     _s.exit("data/lut_merged.npz is the frozen main LUT; this script would overwrite it (pass --rebuild-frozen only to rebuild on purpose)")

@@ -17,7 +17,7 @@ W = Path(__file__).resolve().parents[1]
 MODE = "all" if "--all" in sys.argv else "pilot"
 OUT = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else W / "eval" / f"inputs_{MODE}"
 OUT.mkdir(parents=True, exist_ok=True)
-sys.path.insert(0, str(Path(__file__).parent)); from rules import C11, MODS, norm_name, basic_of, colour_shares, link as _link
+sys.path.insert(0, str(Path(__file__).parent)); from rules import C11, MODS, norm_name, basic_of, colour_shares, whole_object_question, strip_sense_tag, link as _link
 def rcsv(f, **k): return pd.read_csv(f, keep_default_na=False, na_values=["", "NA", "NaN"], **k)   # "null" / "nan" / "none" stay words
 LEX = set(pd.read_csv(W / "lexicon/lexicon_words.csv", keep_default_na=False).word)
 LOG, LINKS = {}, []
@@ -108,7 +108,8 @@ save(keep(pd.DataFrame(resp)), "ref_resp_sutton")
 
 # ---------- Jonauskaite (main sample = English survey, as the paper) ----------
 if MODE == "all":
-    J = pd.read_csv(W / "ext/jonauskaite2020/raw/888_ColourEmotion_30countries_Data_Wide_v1.0.csv", low_memory=False)
+    sys.path.insert(0, str(W / "ext/jonauskaite2020")); from read_2w6gh import read_wide   # OSF 2w6gh, one row per participant
+    J = read_wide(W / "ext/jonauskaite2020/osf_2w6gh/x/DATA.csv")
     J = J[J.lang == "en"]; EMO = sorted({c.split("_")[1] for c in J.columns if c.startswith("black_")})
     tq = SW.loc["turquoise"].to_numpy()
     dist, resp = [], []
@@ -123,11 +124,13 @@ if MODE == "all":
     JR = pd.DataFrame(resp); JR = JR[JR.word.isin(JD.word)].assign(half="all"); save(JR, "ref_resp_jonauskaite")
     # alternatives (Table 4): native English speakers; per country of origin; the intensity aggregation (parse_jonauskaite.py)
     jl = LOG["jonauskaite"]
-    for alt in ["en_native_prob", "gb_prob", "nz_prob", "us_prob", "en_all_intensity"]:
+    JS = json.loads((W / "ext/jonauskaite2020/samples.json").read_text())     # written by parse_jonauskaite.py: sample → participants
+    for alt in ["en_native_prob"] + [f"{k}_prob" for k in JS["countries"]] + ["en_all_intensity"]:
         A = rcsv(W / f"ext/jonauskaite2020/jon_11_{alt}.csv"); A = attach(A.rename(columns={"word": "name"}), "jonauskaite", col="name")
-        LOG[f"jonauskaite_alt_{alt}"] = LOG.pop("jonauskaite")
+        LOG[f"jonauskaite_alt_{alt}"] = LOG.pop("jonauskaite"); n0 = len(A); A = A.dropna(subset=C11)   # an emotion nobody of a small sample chose: no distribution
+        LOG[f"jonauskaite_alt_{alt}"].update(no_distribution=int(n0 - len(A)))
         save(keep(A.assign(half="all", mode="assoc")[["word", "half", "mode"] + C11]), f"alt_dist_jonauskaite_{alt}")
-    LOG["jonauskaite"] = jl
+    LOG["jonauskaite"] = dict(jl, participants=int(len(J)), samples=JS["n"], in_earlier_release=JS.get("earlier_release"))
 
 # ---------- gpt-cca (Mukherjee 2026 human ratings; published means + respondent rows) ----------
 if MODE == "all":
@@ -207,6 +210,155 @@ if MODE == "all":
     T = attach(T, "swow", col="name").assign(mode="assoc", half="all")
     save(T.dropna(subset=["top"])[["word", "half", "mode", "top"]], "ref_top_swow")
     save(T.rename(columns={"ratio": "strength"})[["word", "half", "mode", "strength"]], "ref_strength_swow")
+
+# =====================================================================================================================
+# Reference sets added by the inclusion rule for scoring data (all in the full build; half = "all")
+# =====================================================================================================================
+def top_of(counts):
+    """dict colour → count  →  "a|b" (every colour with the largest count), or None when there is no colour count."""
+    c = {k: v for k, v in counts.items() if v > 0}
+    if not c: return None
+    mx = max(c.values()); return "|".join(sorted(k for k, v in c.items() if v == mx))
+def gate_log(data, words):
+    G = set((W / "norms/estimate/gate_words.txt").read_text().split()); w = set(words)
+    LOG[data].update(in_gate=len(w & G), outside_gate=len(w - G))
+REF_MODE_WORDS = {}                                                             # data → linked words of referent-mode sets (→ referent word list)
+
+if MODE == "all":
+    # ---------- Memory Colors (Norlund et al. 2021): the majority colour of 11 annotators; items with 8+ agreeing ----------
+    rows = [json.loads(l) for l in open(W / "ext/memory_colors_norlund2021/memory_colors.jsonl")]
+    MC = pd.DataFrame(rows); n_all = len(MC)
+    MC = MC[~MC.descriptor.str.contains("inside of|outside of")]                # a part of the object, not the object
+    MC = MC.assign(name=MC["item"], top=MC["label"].str.lower().str.replace("gray", "grey"))
+    assert MC.top.isin(C11).all()
+    MC = attach(MC[["name", "top"]], "memcol", col="name").assign(half="all", mode="ref")
+    LOG["memcol"].update(items=n_all, part_items_dropped=n_all - LOG["memcol"]["in_file"]); gate_log("memcol", MC.word)
+    save(MC[["word", "half", "mode", "top"]], "ref_top_memcol"); REF_MODE_WORDS["memcol"] = sorted(MC.word)
+
+    # ---------- Nadler et al. 2025, Study I: one of 12 colour words for each concept ("MOST resembles") ----------
+    ND = pd.read_csv(W / "ext/nadler2025_color_metaphor/color_word_survey_loop_data.csv", dtype=str, keep_default_na=False, na_values=[""])
+    qtext = ND.iloc[0]                                                          # row 0 = question text, row 1 = import id (Qualtrics)
+    QCOL = {str(qtext[c]).rsplit(": ", 1)[-1]: c for c in ND.columns
+            if "MOST resembles" in str(qtext[c]) and "[Field" not in str(qtext[c])}   # chosen by the question text: some
+    assert len(QCOL) == 34, len(QCOL)                                           # column names have norm / opp swapped; "[Field-n]" = pseudowords
+    IN_PERSON = {"CM012", "cm0021", "cm022", "CM023", "CM024", "cm026", "CM027", "CM028", "CM029", "CM030", "CM031", "CM032", "CM033",
+                 "CM034", "CM035", "CM036", "CM038", "CMO39", "CM041", "CM037", "CM001", "CN002", "CM003", "CM004", "CM005", "CM006",
+                 "CM007", "CM008", "CM009", "CM010", "CM011", "cm013", "CM014", "CM015", "CM016", "CM017", "CM018", "CM019", "CM020",
+                 "CM025"}                                                       # the authors' notebook (Study I/color_word_survey_loop.ipynb, commit 282080dd), cell 3
+    in_person = ND["ProlificID"].isin(IN_PERSON).to_numpy()                     # read in memory to drop these rows only; never stored or printed
+    ND = ND.loc[~in_person, list(QCOL.values()) + [f"Ishihara plate {k}" for k in range(1, 14)]].iloc[2:].reset_index(drop=True)
+    ISH = dict(zip(range(1, 14), [12, 8, 29, 5, 3, 15, 74, 6, 45, 5, 7, 16, 73]))
+    def ishihara(row):                                                          # share of the plates answered with a whole number that are right
+        ok = tot = 0
+        for k, right in ISH.items():
+            try: v = int(row[f"Ishihara plate {k}"])
+            except (ValueError, TypeError): continue
+            tot += 1; ok += (v == right)
+        return ok / tot if tot else np.nan
+    score = ND.apply(ishihara, axis=1).to_numpy()
+    seeing = ND[np.isfinite(score) & (score > 0.99)].reset_index(drop=True)    # the notebook's "colorseeing" group
+    N12 = C11 + ["turquoise"]; tq = SW.loc["turquoise"].to_numpy()
+    dist, resp = [], []
+    for term, col in QCOL.items():
+        a = seeing[col].dropna().str.lower().str.replace("gray", "grey")
+        assert a.isin(N12).all(), term
+        P = np.stack([(a == c).to_numpy(float) for c in C11], 1) + np.outer((a == "turquoise").to_numpy(float), tq)
+        dist.append(dict(name=term, n=len(a), **dict(zip(C11, P.mean(0)))))
+        resp += [dict(resp=str(i), name=term, **dict(zip(C11, p))) for i, p in zip(a.index, P)]   # i = row number after the filters
+    NDd = attach(pd.DataFrame(dist), "nadler", col="name").assign(half="all", mode="assoc")
+    LOG["nadler"].update(rows_after_in_person=int(len(ND)), in_person_dropped=int(in_person.sum()), colour_seeing=int(len(seeing)),
+                         answered_a_word_question=int(seeing[list(QCOL.values())].notna().any(axis=1).sum()),
+                         answers_per_word_min=int(NDd.n.min()), answers_per_word_max=int(NDd.n.max()))
+    save(NDd[["word", "half", "mode"] + C11], "ref_dist_nadler")
+    NR = pd.DataFrame(resp); NR["word"] = NR.name.map(dict(zip(NDd.name, NDd.word)))
+    save(NR.dropna(subset=["word"]).assign(half="all")[["resp", "word", "half"] + C11], "ref_resp_nadler")
+
+    # ---------- Goodhew & Kidd 2017, Experiment 1B (non-synaesthetes): reports per colour category, Table 5 ----------
+    GK = rcsv(W / "ext/goodhew_kidd2017/table5_nonsyn.csv")
+    S18 = np.stack([colour_shares(c) for c in GK.columns[1:]])                  # 18 categories → 11 colours (every one converts)
+    X = GK[GK.columns[1:]].to_numpy(float) @ S18
+    GKd = pd.DataFrame(X / X.sum(1, keepdims=True), columns=C11).assign(name=GK.word)
+    GKd = attach(GKd, "goodhew", col="name").assign(half="all", mode="assoc")
+    GK_N = 24                                                                   # 25 non-synaesthetes, one removed (paper, section 3.1)
+    GKd["strength"] = X.max(1)[GKd.index] / GK_N                                # reports of the top colour / participants
+    LOG["goodhew"].update(reports=int(GK[GK.columns[1:]].to_numpy().sum()), participants=GK_N)
+    save(GKd[["word", "half", "mode"] + C11], "ref_dist_goodhew"); save(GKd[["word", "half", "mode", "strength"]], "ref_strength_goodhew")
+
+    # ---------- USF free association norms (Nelson, McEvoy & Schreiber): first response; narrow colour-name rule ----------
+    rows = []
+    for f in sorted((W / "ext/usf_norms").glob("Cue_Target_Pairs.*")):
+        for line in f.read_text(encoding="latin-1").splitlines():
+            q = [x.strip() for x in line.split(",")]
+            if len(q) > 5 and q[:2] != ["CUE", "TARGET"] and q[0] != "" and not line.startswith("<"): rows.append(q[:5])   # the word "cue" is a cue too
+    U = pd.DataFrame(rows, columns=["cue", "target", "normed", "G", "P"]).assign(G=lambda d: pd.to_numeric(d.G), P=lambda d: pd.to_numeric(d.P))
+    assert (U.groupby("cue").G.nunique() == 1).all()                            # #G = people who answered the cue
+    U["b"] = U.target.map(basic_of); agg = []
+    for cue, g in U.groupby("cue", sort=True):
+        c = g.dropna(subset=["b"]).groupby("b").P.sum().to_dict()
+        agg.append(dict(name=cue, strength=sum(c.values()) / g.G.iloc[0], top=top_of(c)))
+    UT = attach(pd.DataFrame(agg), "usf", col="name").assign(half="all", mode="assoc")
+    LOG["usf"].update(cues_with_colour=int(UT.top.notna().sum()), listed_responses="given by two or more people")
+    save(UT.dropna(subset=["top"])[["word", "half", "mode", "top"]], "ref_top_usf")
+    save(UT[["word", "half", "mode", "strength"]], "ref_strength_usf")
+
+    # ---------- ColorConceptBench (Ruan et al. 2026): the authors' UW-71 distribution per concept → patch rule ----------
+    CB = W / "ext/colorconceptbench"
+    lab = pd.read_csv(CB / "UW71lab.csv", header=None).to_numpy(float)
+    assert np.abs(lab - coords[["L", "a", "b"]].to_numpy(float)).max() == 0     # the same 71 patches, in the same order, as gpt-cca → PL
+    rows = []
+    for f in sorted((CB / "uw71").glob("*/*_uw71_distribution.json")):
+        j = json.loads(f.read_text()); v = patch_rule(np.asarray(j["uw71_distribution"], float), PL)
+        rows.append(dict(name=j["concept"], category=f.parent.name, **dict(zip(C11, v))))
+    CC = pd.DataFrame(rows); assert len(CC) == 1281, len(CC)
+    no_val = int(CC[C11].isna().any(axis=1).sum()); CC = CC.dropna(subset=C11)
+    CC = attach(CC, "ccb", col="name").assign(half="all", mode="ref")
+    LOG["ccb"].update(no_value=no_val); gate_log("ccb", CC.word)
+    save(CC[["word", "half", "mode"] + C11], "ref_dist_ccb"); REF_MODE_WORDS["ccb"] = sorted(CC.word)
+
+    # ---------- ImageNetVC, colour questions about the whole object ----------
+    IV = pd.read_csv(W / "ext/imagenetvc/color.csv", keep_default_na=False)
+    IV = IV[[whole_object_question(c, q) for c, q in zip(IV.category, IV.question)]]
+    def ivc_colours(a):                                                         # an answer → the top colour(s) of its 11 shares
+        v = colour_shares(a); return None if v is None else [C11[k] for k in np.flatnonzero(v == v.max())]
+    agg = []
+    for cat, g in IV.groupby("category", sort=True):
+        cols = [ivc_colours(a) for a in g.answer]; assert all(c is not None for c in cols), cat
+        agg.append(dict(name=cat, top="|".join(sorted({c for cc in cols for c in cc}))))   # questions of one category that differ → every answer counts
+    IVt = attach(pd.DataFrame(agg), "imagenetvc", col="name").assign(half="all", mode="ref")
+    LOG["imagenetvc"].update(questions=int(len(IV)), categories=int(IV.category.nunique())); gate_log("imagenetvc", IVt.word)
+    save(IVt[["word", "half", "mode", "top"]], "ref_top_imagenetvc"); REF_MODE_WORDS["imagenetvc"] = sorted(IVt.word)
+
+    # ---------- feature production norms, one set per source: a basic colour name listed as a feature ----------
+    def feature_norms(F, data):
+        """F: concept, feature (a colour name or not), freq (people who listed it), n (people who saw the concept).
+        Sense tags are stripped; two entries that are one word add up (frequencies and n)."""
+        F = F.assign(concept=F.concept.map(strip_sense_tag), b=F.feature.map(basic_of))
+        n = F.drop_duplicates(["concept", "entry", "n"]).groupby("concept").n.sum(); agg = []   # an entry normed twice: both groups
+        for cpt, g in F.groupby("concept", sort=True):
+            c = g.dropna(subset=["b"]).groupby("b").freq.sum().to_dict()
+            agg.append(dict(name=cpt, strength=sum(c.values()) / n[cpt], top=top_of(c)))
+        T = attach(pd.DataFrame(agg), data, col="name").assign(half="all", mode="ref")
+        LOG[data].update(concepts_with_colour=int(T.top.notna().sum())); gate_log(data, T.dropna(subset=["top"]).word)   # gate counts: concepts with a colour
+        save(T.dropna(subset=["top"])[["word", "half", "mode", "top"]], f"ref_top_{data}")
+        save(T[["word", "half", "mode", "strength"]], f"ref_strength_{data}"); REF_MODE_WORDS[data] = sorted(T.dropna(subset=["top"]).word)
+    MR = pd.read_csv(W / "ext/mcrae2005/x/McRae-BRM-InPress/CONCS_FEATS_concstats_brm.txt", sep="\t", keep_default_na=False)
+    feature_norms(pd.DataFrame(dict(concept=MR.Concept, entry=MR.Concept, freq=pd.to_numeric(MR.Prod_Freq), n=30,   # 30 people per concept
+                                    feature=[f[3:] if f.startswith("is_") else "" for f in MR.Feature])), "featnorms_mcrae")
+    BU = pd.read_excel(W / "ext/buchanan2019/final_words_2017.xlsx", keep_default_na=False, na_values=[""])
+    for src, data in [("b", "featnorms_buchanan"), ("v", "featnorms_vinson")]:  # the combined file's rows of each source; `feature` as listed
+        g = BU[BU["where"] == src]
+        feature_norms(pd.DataFrame(dict(concept=g.cue.astype(str), entry=g.cue.astype(str), feature=g.feature.astype(str),
+                                        freq=pd.to_numeric(g.frequency_feature), n=pd.to_numeric(g.n))), data)
+
+    # ---------- Binder et al. 2016: mean rating (0–6) of "having a characteristic or defining color"; nouns ----------
+    BI = pd.read_excel(W / "ext/binder2016/r/WordSet1_Ratings.xlsx", keep_default_na=False, na_values=["", "na"])
+    BI = BI[BI.WC == 1].assign(name=lambda d: d.Word.astype(str), strength=lambda d: pd.to_numeric(d.Color))
+    BI = attach(BI[["name", "strength"]].dropna(), "binder", col="name").assign(half="all", mode="ref"); gate_log("binder", BI.word)
+    save(BI[["word", "half", "mode", "strength"]], "ref_strength_binder")
+
+    # referent-mode reference words (CoDa included): the referent word list reads this file
+    REF_MODE_WORDS["coda"] = sorted(coda.word)
+    (OUT / "ref_mode_words.json").write_text(json.dumps(REF_MODE_WORDS, indent=0))
 
 # ---------- norms, colour names, logs ----------
 bry = pd.read_excel(W / "norms/brysbaert2014_concreteness_ESM1.xlsx", keep_default_na=False, na_values=[""]); bry["word"] = bry.Word.astype(str).str.strip().str.lower()

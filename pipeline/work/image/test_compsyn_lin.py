@@ -1,4 +1,4 @@
-"""Checks of comp-syn and Lin 2013 (CPU, pilot tiles + synthetic cases). Run: /opt/anaconda3/bin/python test_compsyn_lin.py [scratch dir]
+"""Checks of comp-syn and Lin 2013 (CPU, pilot tiles + synthetic cases). Run: python test_compsyn_lin.py [scratch dir]
 1 JzAzBz: forward/inverse round trip; gamut ranges inside the authors' bounds; the authors' bin_img = 2 bins per axis
 2 comp-syn: authors' color_distribution on synthetic pixels (pure colour -> one region, sums = density, NaN on empty); word mean
 3 comp-syn shares: sum 1, red-ish pixels -> more red than blue; extraction of a pilot word is resumable

@@ -7,12 +7,12 @@ group, groups averaged with the same weight. A word is computed with the methods
 methods defines the scale: S is read against the dictionary's words recombined from the same methods, so the value sits
 where `lookup(word, sources=<those methods>)` would put a dictionary word.
 
-Association mode: the text methods that read the n-gram count tables (Setlur, Özbal MI, Mohammad), the image methods
+Association mode: the text methods that read the n-gram count tables (Setlur, Mohammad), the image methods
 that read one captured result page (screenshot, Özbal, Rathore, Lin, comp-syn, Lindner) and, with a GPU, the
 language-model methods (Zhang, Mukherjee; three model families), also for word senses.
-Referent mode: the gate first (labels from the data; the dictionary's estimator where they do not decide, GPU), then
-Grefenstette, Quasimodo and ViComTe (tables), the screenshot method on the photo tiles of the captured page and, with a
-GPU, GenColor and Paik (three base models). Text2Colors (association mode) runs its trained generator on the word.
+Referent mode: the gate first (labels from the data; the dictionary's estimator where they do not decide, GPU) — a word
+the gate cannot decide on this computer gets no referent value (status gate_unknown) — then Grefenstette and Özbal MI
+(count tables), Quasimodo and ViComTe (tables) and, with a GPU, GenColor and Paik (three base models). Text2Colors (association mode) runs its trained generator on the word.
 Havasi (knowledge graph), Özbal LSA (the user's own copy of the British National Corpus) and Word2Color (trained
 models) run by their own scripts. Hu et al. reads the captured page with the network the dictionary was built with."""
 import json, os, shutil, subprocess, sys, threading, time
@@ -21,11 +21,11 @@ import numpy as np
 from . import data as D
 from .core import COLOURS, GROUPS, Value, _MSG, _group_baseline, _jsd, _pct, methods, resolve
 
-NGRAM_STUDIES = {"assoc": ["setlur", "ozbal_mi", "mohammad"], "ref": ["grefenstette"]}
+NGRAM_STUDIES = {"assoc": ["setlur", "mohammad"], "ref": ["grefenstette", "ozbal_mi"]}
 TABLE_STUDIES = ["quasimodo", "vicomte"]                                             # referent mode: fixed tables, a word either has a row or has no value
 OWN_STUDIES = ["havasi", "ozbal_lsa", "word2color"]                                 # association mode: each has its own material (a knowledge graph, a corpus, a trained model)
 LLM_STUDIES = ["zhang", "mukherjee"]; LLM_FAMILIES = ["qwen", "olmo", "llama"]   # association mode; a study = the mean of the three families
-PAGE_STUDIES = ["screenshot", "ozbal", "rathore", "lin2013", "compsyn", "lindner"]    # association mode, from one captured result page
+PAGE_STUDIES = ["screenshot", "ozbal", "rathore", "lin2013", "compsyn", "lindner", "color2vec"]    # association mode, from one captured result page
 IMAGE_STUDIES = PAGE_STUDIES + ["hu2022", "text2colors"]                                      # Text2Colors reads the word itself (a trained generator), not the page
 CHROME = ["/Applications/Google Chrome.app", "/usr/bin/google-chrome", "/usr/bin/chromium", "C:/Program Files/Google/Chrome/Application/chrome.exe"]
 class ExtraMissing(RuntimeError): pass
@@ -274,7 +274,7 @@ def t2c_ref():
     return d if (d / "data/Color-Hex-vf.pth").is_file() and any((d / "models/TPN").glob("*_G_encoder.ckpt")) else None
 
 def _torch_python():
-    """True when the Python of the tile filter / Text2Colors (clip_python) has torch and the image packages"""
+    """True when the Python of the trained models (clip_python: Hu, Text2Colors) has torch and the image packages"""
     return subprocess.run([clip_python(), "-c", "import torch, PIL, pandas, pyarrow, skimage, scipy"], capture_output=True, text=True).returncode == 0
 
 def lindner_ref():
@@ -282,6 +282,12 @@ def lindner_ref():
     or the archive): WORDCOLOR_LINDNER_REF, else <data>/full/lindner_ref. None when it is not there."""
     d = Path(os.environ.get("WORDCOLOR_LINDNER_REF") or D.data_dir() / "full" / "lindner_ref")
     return d if all((d / n).is_file() for n in ("lindner_ref_values.npy", "lindner_ref_cuts.npy", "lindner_ref.json")) else None
+
+def color2vec_tf():
+    """The Color2Vec term frequencies of the dictionary run (bandwidth, colour-table sha256 and tf over the ISCC-NBS 267
+    units), shipped in the dictionary files: <data>/color2vec_tf.json. None when it is not there."""
+    f = D.data_dir() / "color2vec_tf.json"
+    return f if f.is_file() else None
 
 def pipeline_python():
     """The Python that runs the pipeline's image steps (it needs selenium, Pillow, scikit-image, matplotlib, scipy):
@@ -372,27 +378,20 @@ def _image_state():
     else: ok.append("text2colors")
     if lindner_ref(): ok.append("lindner")
     else: notes.append("lindner: needs the reference of all dictionary tiles (about 3 GB, from the archive)")
+    if not color2vec_tf(): notes.append("color2vec: needs the dictionary's term frequencies (data/color2vec_tf.json)")
+    elif not (pipe / "ext/iscc_nbs/iscc_nbs_267.tsv").is_file(): notes.append("color2vec: needs the ISCC-NBS centroid table (pipeline/work/ext/iscc_nbs)")
+    elif subprocess.run([pipeline_python(), "-c", "import sklearn"], capture_output=True).returncode: notes.append("color2vec: needs scikit-learn in the pipeline Python")
+    else: ok.append("color2vec")
     return ([m for m in IMAGE_STUDIES if m in ok] if not miss else []), miss, notes
 
 def clip_python():
-    """The Python that runs the referent tile filter (it needs torch and open_clip): WORDCOLOR_CLIP_PYTHON, else the Python the module runs in."""
+    """The Python with torch for the trained models (Hu, Text2Colors, Word2Color): WORDCOLOR_CLIP_PYTHON, else the Python the module runs in."""
     return os.environ.get("WORDCOLOR_CLIP_PYTHON") or sys.executable
 
-def _clip_device():
-    """"cuda" / "cpu" when the tile filter can run, else None"""
-    r = subprocess.run([clip_python(), "-c", "import torch, open_clip, PIL, pandas; print('cuda' if torch.cuda.is_available() else 'cpu')"], capture_output=True, text=True)
-    return r.stdout.strip().splitlines()[-1] if r.returncode == 0 and r.stdout.strip() else None
-
 def _image_state_ref():
-    """referent mode: the screenshot method on the photo tiles of the same result page (the tile filter needs open_clip)"""
-    ms, miss, _ = _image_state(); ok, notes, lack = [], [], []
-    if "screenshot" not in ms: lack += miss or ["the capture steps"]
-    elif not _clip_device(): lack.append("torch and open_clip (open_clip_torch 4.2.1) for the photo-tile filter; its weights (1.7 GB) are downloaded at the first use")
-    else: ok.append("screenshot")
+    """referent mode: the image group is GenColor (image generation on the GPU)"""
     g = _gencolor_state()
-    if not g: ok.append("gencolor")
-    if ok: notes += [f"{m}: needs {'; '.join(w)}" for m, w in (("screenshot", lack), ("gencolor", g)) if w]; return ok, [], notes
-    return [], lack + g, []
+    return (["gencolor"], [], []) if not g else ([], g, [])
 
 def _gencolor_state():
     """what is missing for GenColor (image generation on the GPU)"""
@@ -417,11 +416,8 @@ def _run_gencolor(words, progress=None):
     return {"q": json.loads(r.stdout.split("@@RESULT@@", 1)[1])}
 
 def _run_image_ref(words, studies, progress=None):
-    """referent-mode image group: the photo tiles of the captured page, and GenColor; one method that stops does not stop the other"""
+    """referent-mode image group: GenColor"""
     out = {}
-    if "screenshot" in studies:
-        try: out.update(_run_image(words, ["screenshot"], progress, "ref"))
-        except Exception as e: out["screenshot"] = {"error": str(e)}
     if "gencolor" in studies:
         try: out["gencolor"] = _run_gencolor(words, progress)
         except Exception as e: out["gencolor"] = {"error": str(e)}
@@ -445,6 +441,7 @@ def capabilities():
 def _step(args, cwd, what):
     r = subprocess.run([pipeline_python(), *map(str, args)], cwd=str(cwd), capture_output=True, text=True)
     if r.returncode: raise RuntimeError(f"{what} did not finish: " + ((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1])
+    return r
 
 def _run_image(words, studies, progress=None, mode="assoc"):
     """Capture one result page per word (words already captured are not captured again), run the pipeline's image steps
@@ -452,24 +449,41 @@ def _run_image(words, studies, progress=None, mode="assoc"):
     import pandas as pd
     pipe = pipeline_dir(); img = pipe / "image"; cap = pipe.parent / "capture_pkg"; W = work_dir() / "image"; W.mkdir(parents=True, exist_ok=True)
     say = progress or (lambda *_: None)
-    say("capturing the result page" + ("s" if len(words) > 1 else "")); _step(["capture.py", "--words", ",".join(w.replace(" ", "_") for w in words), "--out", W / "shots"], cap, "the capture")
+    say("capturing the result page" + ("s" if len(words) > 1 else ""))
+    r = _step(["capture.py", "--words", ",".join(w.replace(" ", "_") for w in words), "--out", W / "shots"], cap, "the capture")
+    log = W / "capture_log.txt"
+    said = (r.stdout or "") + (r.stderr or "") if r is not None else ""
+    with log.open("a") as f: f.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} {', '.join(words)}\n{said}")
+    shot = lambda w: any((W / "shots").glob(f"??/{w.replace(' ', '_')}.json"))
+    missing = [w for w in words if not shot(w)]                             # the capture step can stop without an error (disk, block page)
+    why = [l.strip() for l in said.splitlines() if "STORAGE PROBLEM" in l or "stopping" in l.lower()]
+    page = [s for s in studies if s in PAGE_STUDIES + ["hu2022"]]
+    out = {"_capture": {"missing": list(missing), "why": (why[-1] if why else f"see {log}")}} if missing else {}
+    if len(missing) == len(words):                                          # no page: the page methods are not run; Text2Colors reads the word itself
+        out.update({s: {"q": {}, "not_run": list(words)} for s in page})
+        if "text2colors" in studies: out.update(_run_t2c(words, W))
+        return out
     say("reading the page"); _step(["extract.py", "--roots", W / "shots", "--out", W / "pre", "--workers", 2], img, "the extraction")
     args = ["to_q.py", "--pre", W / "pre", "--out", W / "studies"]
-    if mode == "ref":                                                       # the photo tiles of the same page: tile filter, then the pooled value of the tiles it keeps
-        say("choosing the photo tiles"); rw = W / "referent_words.txt"; rw.write_text("\n".join(w.replace(" ", "_") for w in words) + "\n")
-        r = subprocess.run([clip_python(), "clip_tiles.py", "--roots", str(W / "shots"), "--out", str(W / "clip"), "--device", _clip_device() or "cpu", "--words", str(rw)], cwd=img, capture_output=True, text=True)
-        if r.returncode: raise RuntimeError("the photo-tile step stopped: " + (r.stderr.strip().splitlines() or ["no output"])[-1])
-        args += ["--clip", W / "clip", "--roots", W / "shots", "--referent-words", rw]
     if "lin2013" in studies:
         _step(["lin2013.py", "hist", "--roots", W / "shots", "--out", W / "pre_lin", "--workers", 2], img, "the Lin et al. step")
         _step(["lin2013.py", "p", "--pre", W / "pre_lin", "--model", pipe / "ext/c3/c3_data.json", "--out", W / "lin.parquet"], img, "the Lin et al. step"); args += ["--lin", W / "lin.parquet"]
     if "compsyn" in studies:
         _step(["compsyn_method.py", "--roots", W / "shots", "--out", W / "pre_compsyn", "--workers", 2], img, "the comp-syn step"); args += ["--compsyn", W / "pre_compsyn"]
+    if "color2vec" in studies:                                              # the dictionary's bandwidth and term frequencies; only the words asked now
+        try:
+            say("segmenting the page's pictures (Color2Vec)"); tf = color2vec_tf(); h = json.loads(tf.read_text())["bandwidth"]
+            wf = W / "color2vec_words.txt"; wf.write_text("".join(w.replace(" ", "_") + "\n" for w in words if w not in missing))
+            _step(["color2vec.py", "pre", "--roots", W / "shots", "--bandwidth", h, "--out", W / "pre_color2vec", "--workers", 2, "--words", wf], img, "the Color2Vec step")
+            _step(["color2vec.py", "table", "--pre", W / "pre_color2vec", "--out", W / "color2vec.parquet", "--tf-in", tf, "--words", wf], img, "the Color2Vec step")
+            T = pd.read_parquet(W / "color2vec.parquet").set_index("word")[COLOURS].astype(float)
+            out["color2vec"] = {"q": {w: (None if w.replace(" ", "_") not in T.index or not np.isfinite(T.loc[w.replace(" ", "_")]).all() else [float(x) for x in T.loc[w.replace(" ", "_")]]) for w in words}}
+        except Exception as e: out["color2vec"] = {"error": f"the Color2Vec step did not finish: {e}"}
     if "lindner" in studies:
         say("ranking the page's colours against the dictionary's (Lindner)")
         _step([Path(__file__).with_name("_pipeline_lindner.py"), pipe, lindner_ref(), W / "pre", W / "lindner", *[w.replace(" ", "_") for w in words]], img, "the Lindner step")
         args += ["--lindner", W / "lindner"]
-    say("turning colours into the 11 colour terms"); _step(args, img, "the table step"); out = {}
+    say("turning colours into the 11 colour terms"); _step(args, img, "the table step")
     if "hu2022" in studies:                                                 # the dictionary's network read out on this page
         try:
             say("reading the page with the colorization network (Hu)")
@@ -477,21 +491,27 @@ def _run_image(words, studies, progress=None, mode="assoc"):
             if "@@RESULT@@" not in r.stdout: raise RuntimeError(((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1])
             out["hu2022"] = {"q": json.loads(r.stdout.split("@@RESULT@@", 1)[1])}
         except Exception as e: out["hu2022"] = {"error": f"the Hu step did not finish: {e}"}
-    if "text2colors" in studies:                                            # the word itself → 10 palettes from the trained generator; a word with a token the generator never saw has no value
-        try:
-            wf = W / "t2c_words.txt"; wf.write_text("\n".join(words) + "\n")
-            for a in (["generate", "--run", t2c_ref(), "--words", wf, "--out", W / "t2c_pre", "--device", "cpu"], ["table", "--pre", W / "t2c_pre", "--out", W / "t2c.parquet"]):
-                r = subprocess.run([clip_python(), "text2colors_run.py", *map(str, a)], cwd=str(img), capture_output=True, text=True)
-                if r.returncode: raise RuntimeError(((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1])
-            T = pd.read_parquet(W / "t2c.parquet").set_index("word")[COLOURS].astype(float)
-            out["text2colors"] = {"q": {w: (None if w not in T.index or not np.isfinite(T.loc[w]).all() else [float(x) for x in T.loc[w]]) for w in words}}
-        except Exception as e: out["text2colors"] = {"error": f"the Text2Colors step did not finish: {e}"}
-    for s in [s for s in studies if s not in ("text2colors", "hu2022")]:
+    if "text2colors" in studies: out.update(_run_t2c(words, W))
+    for s in [s for s in studies if s not in ("text2colors", "hu2022", "color2vec")]:
         f = W / "studies" / mode / f"img__{s}.parquet"
         if not f.is_file(): out[s] = {"error": "the step wrote no table"}; continue
         T = pd.read_parquet(f).set_index("word")[COLOURS].astype(float)
         out[s] = {"q": {w: (None if w.replace(" ", "_") not in T.index or not np.isfinite(T.loc[w.replace(" ", "_")]).all() else [float(x) for x in T.loc[w.replace(" ", "_")]]) for w in words}}
+    for s in PAGE_STUDIES + ["hu2022"]:                                     # a word whose page was not captured has no run for the page methods (not "no value")
+        if s in out and "q" in out[s]: out[s]["not_run"] = list(missing)
     return out
+
+def _run_t2c(words, W):
+    """Text2Colors: the word itself → 10 palettes from the trained generator; a word with a token the generator never saw has no value"""
+    import pandas as pd
+    try:
+        wf = W / "t2c_words.txt"; wf.write_text("\n".join(words) + "\n")
+        for a in (["generate", "--run", t2c_ref(), "--words", wf, "--out", W / "t2c_pre", "--device", "cpu"], ["table", "--pre", W / "t2c_pre", "--out", W / "t2c.parquet"]):
+            r = subprocess.run([clip_python(), "text2colors_run.py", *map(str, a)], cwd=str(pipeline_dir() / "image"), capture_output=True, text=True)
+            if r.returncode: raise RuntimeError(((r.stderr or r.stdout).strip().splitlines() or ["no output"])[-1])
+        T = pd.read_parquet(W / "t2c.parquet").set_index("word")[COLOURS].astype(float)
+        return {"text2colors": {"q": {w: (None if w not in T.index or not np.isfinite(T.loc[w]).all() else [float(x) for x in T.loc[w]]) for w in words}}}
+    except Exception as e: return {"text2colors": {"error": f"the Text2Colors step did not finish: {e}"}}
 
 def _run_text(words, mode, studies):
     pipe, tables = pipeline_dir(), ngram_tables()
@@ -550,7 +570,9 @@ def compute_many(words, mode="assoc", progress=None):
             g = G[w]
             if g["gate"] is False:
                 out[w] = Value(word=w, mode=mode, status="no_referent_value", query=w, source="computed_here", basis=g["basis"], message=_MSG["no_referent_value"].format(w=w)); _keep(out[w]); ws.remove(w)
-            elif g["gate"] is None: notes.append(f"The referent gate could not be checked on this computer, so the value is given whatever the gate would say (the check needs {g['why'].replace('the gate needs ', '')})")
+            elif g["gate"] is None:                                         # the referent question is asked only of words the gate admits
+                why = g["why"].replace("the gate needs ", "needs ")
+                out[w] = Value(word=w, mode=mode, status="gate_unknown", query=w, source="computed_here", message=_MSG["gate_unknown"].format(w=w, why=why)); _keep(out[w]); ws.remove(w)
             else: basis[w] = g["basis"]
         notes = list(dict.fromkeys(notes))
         if not ws: return out
@@ -560,9 +582,13 @@ def compute_many(words, mode="assoc", progress=None):
         if g == "txt": say("looking the word" + ("s" if len(ws) > 1 else "") + " up in the book counts")
         try: res = run(r["methods"])
         except Exception as e: notes.append(f"{g} group not run ({e})"); continue
+        cap_ = res.pop("_capture", None)
         for s, o in res.items():
             if "error" in o: notes.append(f"{s}: not run ({o['error']})"); continue
-            study_r[s] = {w: residual(mode, f"{g}__{s}", o["q"].get(w)) for w in ws}
+            study_r[s] = {w: residual(mode, f"{g}__{s}", o["q"].get(w)) for w in ws if w not in o.get("not_run", ())}
+        if cap_:                                                            # one note for the page methods, with the capture's reason
+            nr = [s for s, o in res.items() if o.get("not_run")]
+            notes.append(f"image methods on the result page ({', '.join(nr)}): not run for {', '.join(cap_['missing'])} (page not captured: {cap_['why']})")
         notes += r["notes"]
     r = caps["llm"]
     if r["ready"]:
@@ -572,8 +598,10 @@ def compute_many(words, mode="assoc", progress=None):
         except Exception as e: notes.append(f"llm group not run ({e})")
     else: notes.append(f"llm group not run ({'; '.join(r['missing'])})")
     if not study_r: raise ExtraMissing("No method could be run: " + "; ".join(notes))
-    for w in ws:
-        v, raw = _value(w, mode, {s: study_r[s][w] for s in study_r}, "Computed on this computer", notes); v.basis = basis.get(w); _keep(v, raw); out[w] = v
+    none = [w for w in ws if not any(w in study_r[s] for s in study_r)]       # no method was run for this word: it gets no value and is not kept
+    if none: notes.append(f"no method was run for {', '.join(none)}; not computed")
+    for w in [w for w in ws if w not in none]:
+        v, raw = _value(w, mode, {s: study_r[s][w] for s in study_r if w in study_r[s]}, "Computed on this computer", notes); v.basis = basis.get(w); _keep(v, raw); out[w] = v
     return out
 
 def _value(w, mode, sr, how, notes=(), source="computed_here"):
@@ -583,7 +611,8 @@ def _value(w, mode, sr, how, notes=(), source="computed_here"):
               methods_used=c["methods_used"], source=source, dist=c["dist"],
               S_pct=_pct(mode, keep, "S", c["S"]), U_pct=_pct(mode, keep, "U", c["U"]),
               methods={m: (None if r is None else dict(zip(COLOURS, map(float, r)))) for m, r in sr.items()},
-              message=f"{how} from {len(ran)} of the 3 groups ({', '.join(ran)}; methods: {', '.join(sorted(keep))}). " + " ".join(n + "." for n in notes))
+              message=f"{how} with {len(keep)} methods of {len(ran)} groups ({', '.join(ran)}); a value from {c['n_groups']} group" + ("s" if c["n_groups"] != 1 else "")
+                      + f" and {sum(r is not None for r in sr.values())} methods ({', '.join(sorted(m for m, r in sr.items() if r is not None)) or 'none'}). " + " ".join(n + "." for n in notes))
     if v.dist: v.top = max(v.dist, key=v.dist.get)
     return v, c["raw"]
 
@@ -694,9 +723,12 @@ def compute_sense(word, sense=None, context=None, progress=None):
         else:
             say(f"image search for “{q}”")
             try:
-                for s, o in _run_image([q], r["methods"], progress).items():
+                res = _run_image([q], r["methods"], progress); cap_ = res.pop("_capture", None)
+                for s, o in res.items():
                     if "error" in o: notes.append(f"{s}: not run ({o['error']})"); continue
+                    if q in o.get("not_run", ()): continue
                     sr[s] = residual("assoc", f"img__{s}", o["q"].get(q))
+                if cap_: notes.append(f"image methods on the result page ({', '.join(s for s, o in res.items() if o.get('not_run'))}): not run (page not captured: {cap_['why']})")
                 notes += r["notes"]; notes.append(f"image query: {q}")
             except Exception as e: notes.append(f"img group not run ({e})")
     if not sr: raise ExtraMissing("No method could be run for this sense: " + "; ".join(notes))

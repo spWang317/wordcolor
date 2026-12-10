@@ -35,7 +35,11 @@ def test_methods(srv, mode):
 def test_text_human_status(srv):
     t = get(srv, "text.json"); assert len(t["assoc"]) == len(D.values("assoc")) and "the" in t["stop"]
     h = get(srv, "human.json"); assert "coda" in h["dist"] and h["dist"]["coda"]["bundled"] and not h["errors"]
-    q = f32(h["dist"]["coda"]["q"]).reshape(-1, 11); assert np.allclose(q.sum(1), 1, atol=1e-5)
+    q = f32(h["dist"]["coda"]["q"]).reshape(-1, 11); ok = bool(np.allclose(q.sum(1), 1, atol=1e-5)); assert ok, "shares do not sum to 1"
+    H = wc.human; here = set(H.available())                                               # every present set is on the page, in its own part
+    assert {k for k in here if k in H.DIST} == set(h["dist"]) and {k for k in here if k in H.STRENGTH} == set(h["rating"])
+    assert {k for k in here if k in H.TOP} == {next(k for k in H.SETS if t == k or t.startswith(k + "_")) for t in h["top"]}
+    assert h["why_top_only"] == H.WHY_TOP_ONLY and all(len(x["v"]) == len(x["words"]) for x in h["rating"].values())
     s = get(srv, "api/status"); assert {r["dataset"] for r in s["human"]} == set(wc.human.SETS) and s["extra_tier"]["ok"] is False
     with pytest.raises(urllib.error.HTTPError): urllib.request.urlopen(srv.url + "nope")
 

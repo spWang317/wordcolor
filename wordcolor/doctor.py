@@ -13,8 +13,7 @@ def doctor(verbose=True):
     for mod, why, how in [("pandas", "tables", "pip install pandas"), ("pyarrow", "reading the dictionary files", "pip install pyarrow"),
                           ("spacy", "text analysis", "pip install 'wordcolor[text]'"), ("matplotlib", "plot()", "pip install matplotlib"),
                           ("wn", "linking human-data names to dictionary words", "pip install wn && python -m wn download oewn:2024"),
-                          ("scipy", "gpt-cca human data (colour lookup table)", "pip install scipy"), ("openpyxl", "Keha data and the norm files (xlsx)", "pip install openpyxl"),
-                          ("fitz", "Sutton & Altarriba table (PDF)", "pip install pymupdf")]:
+                          ("scipy", "gpt-cca human data (colour lookup table)", "pip install scipy"), ("openpyxl", "Keha, Buchanan and Binder data and the norm files (xlsx)", "pip install openpyxl")]:
         have = importlib.util.find_spec(mod) is not None
         L.append(("ok" if have else "missing", f"package {mod}", why if have else f"{why} — {how}"))
     if importlib.util.find_spec("spacy"):

@@ -1,0 +1,440 @@
+{
+ "meta": {
+  "script": "value_facts.py a5229723dae0e4ae",
+  "merge_py": "e5fcce80a27adf49",
+  "environment": {
+   "python": "3.14.6",
+   "numpy": "2.4.4",
+   "pandas": "3.0.3"
+  },
+  "input_hashes": {
+   "studies/assoc/img__color2vec.parquet": "b48c28b92f524363",
+   "studies/assoc/img__compsyn.parquet": "72c1f9d46bd14e5c",
+   "studies/assoc/img__hu2022.parquet": "f2173c0892f03e71",
+   "studies/assoc/img__lin2013.parquet": "177d3d384504f241",
+   "studies/assoc/img__lindner.parquet": "bd7ff83cb08aeaba",
+   "studies/assoc/img__ozbal.parquet": "83e336e359b3ead9",
+   "studies/assoc/img__rathore.parquet": "6cf8b0d4624fb85e",
+   "studies/assoc/img__screenshot.parquet": "eecbf4cd6c4c9fbc",
+   "studies/assoc/img__text2colors.parquet": "e44aa3d9486b502d",
+   "studies/assoc/llm__mukherjee__llama.parquet": "48cd7104038a3d77",
+   "studies/assoc/llm__mukherjee__olmo.parquet": "897daffe951e9ba3",
+   "studies/assoc/llm__mukherjee__qwen.parquet": "aac26552da046523",
+   "studies/assoc/llm__zhang__llama.parquet": "a3ddb4a347a93d87",
+   "studies/assoc/llm__zhang__olmo.parquet": "b277045808ce9156",
+   "studies/assoc/llm__zhang__qwen.parquet": "f33556e8137cbc91",
+   "studies/assoc/txt__havasi.parquet": "57e3df92366d8d45",
+   "studies/assoc/txt__mohammad.parquet": "dc4fa812ac9f8812",
+   "studies/assoc/txt__ozbal_lsa.parquet": "00673b292560ee0c",
+   "studies/assoc/txt__setlur.parquet": "ecfe232b771f8b7b",
+   "studies/assoc/txt__word2color.parquet": "b17ec4dee7072757",
+   "values_main_assoc.parquet": "140f7bd020daec7f",
+   "values_seed10_assoc.parquet": "894600fec0138f77",
+   "values_seed11_assoc.parquet": "abe40ae6c294e854",
+   "values_seed12_assoc.parquet": "223a8cc3efe3c49a",
+   "values_seed13_assoc.parquet": "8ee2d7a990132764",
+   "values_seed14_assoc.parquet": "f18172493b5d3a14",
+   "values_seed15_assoc.parquet": "427d1a90d2923dc3",
+   "values_seed16_assoc.parquet": "b88519dad93d244d",
+   "values_seed17_assoc.parquet": "1667f456c9c9ecff",
+   "values_seed18_assoc.parquet": "3afe8659cfe74d68",
+   "values_seed19_assoc.parquet": "4ac03083999fc961",
+   "values_seed1_assoc.parquet": "a62e9d76b97e1f6a",
+   "values_seed20_assoc.parquet": "b9eaf50b8fc71b48",
+   "values_seed2_assoc.parquet": "a15350ef344ac000",
+   "values_seed3_assoc.parquet": "4031cf03acf9a7f9",
+   "values_seed4_assoc.parquet": "a0a32ff9e47e66ee",
+   "values_seed5_assoc.parquet": "3e1a02f5a32f5ebb",
+   "values_seed6_assoc.parquet": "4205f205fd32163e",
+   "values_seed7_assoc.parquet": "7f9435cd056a38db",
+   "values_seed8_assoc.parquet": "3be7103e29824325",
+   "values_seed9_assoc.parquet": "0be390c0db610015",
+   "studies/ref/img__gencolor.parquet": "0df0a2dbfa57ebe7",
+   "studies/ref/llm__paik__llama.parquet": "2ea36b84fdacd003",
+   "studies/ref/llm__paik__olmo.parquet": "e63883c4e72fd2d4",
+   "studies/ref/llm__paik__qwen.parquet": "6c190da112be6e16",
+   "studies/ref/txt__grefenstette.parquet": "94b485e7bc588e78",
+   "studies/ref/txt__ozbal_mi.parquet": "11aa571d47d1414c",
+   "studies/ref/txt__quasimodo.parquet": "c9f2fdccac127b29",
+   "studies/ref/txt__vicomte.parquet": "3c865d23587dfac7",
+   "values_main_ref.parquet": "ff65d4255444c26e",
+   "values_seed10_ref.parquet": "277d6ccc25c5b92c",
+   "values_seed11_ref.parquet": "722a2259ba4684b0",
+   "values_seed12_ref.parquet": "141e059741fb9fe1",
+   "values_seed13_ref.parquet": "1b376d99240b8b76",
+   "values_seed14_ref.parquet": "fa7ff9d9ca3ef425",
+   "values_seed15_ref.parquet": "9fe1ddd6a4597555",
+   "values_seed16_ref.parquet": "f2b54380f6e54714",
+   "values_seed17_ref.parquet": "95e7045424726a35",
+   "values_seed18_ref.parquet": "7d818fa62250fedf",
+   "values_seed19_ref.parquet": "6e693142bb474d0a",
+   "values_seed1_ref.parquet": "345d10070b6c032d",
+   "values_seed20_ref.parquet": "21cee60a0ac5babb",
+   "values_seed2_ref.parquet": "158d433248f10f04",
+   "values_seed3_ref.parquet": "3e516b298793f1e8",
+   "values_seed4_ref.parquet": "3dfc2f614cc06c43",
+   "values_seed5_ref.parquet": "390ffc56630cdca6",
+   "values_seed6_ref.parquet": "136a434742c56236",
+   "values_seed7_ref.parquet": "7987fe737af8127a",
+   "values_seed8_ref.parquet": "824952f2e599f861",
+   "values_seed9_ref.parquet": "a7fbd53d25bf8678",
+   "words.txt": "50da15ae3d1de8ce",
+   "gate_words.txt": "57f216bfb4310065"
+  },
+  "rebuild_check": "released main tables equal merge() on the per-method files; unit parts add up to the group values"
+ },
+ "assoc": {
+  "words": 36684,
+  "words_with_distribution": 36684,
+  "units": [
+   {
+    "unit": "img__color2vec",
+    "max_sum": 3.077,
+    "words_over_10": 0
+   },
+   {
+    "unit": "img__compsyn",
+    "max_sum": 5.504,
+    "words_over_10": 0
+   },
+   {
+    "unit": "img__hu2022",
+    "max_sum": 4.562,
+    "words_over_10": 0
+   },
+   {
+    "unit": "img__lin2013",
+    "max_sum": 3.177,
+    "words_over_10": 0
+   },
+   {
+    "unit": "img__lindner",
+    "max_sum": 2.002,
+    "words_over_10": 0
+   },
+   {
+    "unit": "img__ozbal",
+    "max_sum": 3.781,
+    "words_over_10": 0
+   },
+   {
+    "unit": "img__rathore",
+    "max_sum": 5.049,
+    "words_over_10": 0
+   },
+   {
+    "unit": "img__screenshot",
+    "max_sum": 3.85,
+    "words_over_10": 0
+   },
+   {
+    "unit": "img__text2colors",
+    "max_sum": 2.102,
+    "words_over_10": 0
+   },
+   {
+    "unit": "llm__mukherjee__llama",
+    "max_sum": 2.109,
+    "words_over_10": 0
+   },
+   {
+    "unit": "llm__mukherjee__olmo",
+    "max_sum": 57.07,
+    "words_over_10": 175
+   },
+   {
+    "unit": "llm__mukherjee__qwen",
+    "max_sum": 9.671,
+    "words_over_10": 0
+   },
+   {
+    "unit": "llm__zhang__llama",
+    "max_sum": 4.982,
+    "words_over_10": 0
+   },
+   {
+    "unit": "llm__zhang__olmo",
+    "max_sum": 4.001,
+    "words_over_10": 0
+   },
+   {
+    "unit": "llm__zhang__qwen",
+    "max_sum": 3.796,
+    "words_over_10": 0
+   },
+   {
+    "unit": "txt__havasi",
+    "max_sum": 1.659,
+    "words_over_10": 0
+   },
+   {
+    "unit": "txt__mohammad",
+    "max_sum": 6.243,
+    "words_over_10": 0
+   },
+   {
+    "unit": "txt__ozbal_lsa",
+    "max_sum": 6.676,
+    "words_over_10": 0
+   },
+   {
+    "unit": "txt__setlur",
+    "max_sum": 1.198,
+    "words_over_10": 0
+   },
+   {
+    "unit": "txt__word2color",
+    "max_sum": 3.198,
+    "words_over_10": 0
+   }
+  ],
+  "largest_unit": {
+   "unit": "llm__mukherjee__olmo",
+   "max_sum": 57.0703074289961,
+   "largest_among_other_units": 9.670765476350129,
+   "words_over_10_other_units": 0
+  },
+  "group_Z": {
+   "img": {
+    "max": 7.3046547848213255,
+    "p99": 3.1590532500553863
+   },
+   "txt": {
+    "max": 6.810528973077651,
+    "p99": 3.2389523174312504
+   },
+   "llm": {
+    "max": 24.082008872067355,
+    "p99": 3.43779899840417
+   }
+  },
+  "top_S": {
+   "20": {
+    "one_unit_share_at_least_0_4": 12,
+    "by_unit": {
+     "llm__mukherjee__olmo": 12
+    }
+   },
+   "100": {
+    "one_unit_share_at_least_0_4": 29,
+    "by_unit": {
+     "llm__mukherjee__olmo": 29
+    }
+   }
+  },
+  "one_unit_share_at_least_0_5": {
+   "words": 126,
+   "by_unit": {
+    "llm__mukherjee__olmo": 57,
+    "txt__ozbal_lsa": 68,
+    "txt__word2color": 1
+   }
+  },
+  "group_share": {
+   "img": {
+    "mean": 0.3943859384959292,
+    "median": 0.3922868922264091
+   },
+   "txt": {
+    "mean": 0.27305167617586507,
+    "median": 0.2626133830148483
+   },
+   "llm": {
+    "mean": 0.3325623853282058,
+    "median": 0.3213245079863514
+   }
+  },
+  "largest_group_share": {
+   "over_0_67": 0.003162141533093447,
+   "over_0_8": 0.0002180787264202377,
+   "median": 0.4431576636515653
+  },
+  "gap": {
+   "under_0.02": {
+    "words": 6314,
+    "proportion": 0.1721186348271726
+   },
+   "under_0.01": {
+    "words": 3278,
+    "proportion": 0.0893577581506924
+   }
+  },
+  "seed_tables": 20,
+  "first_colour_changes_by_gap": [
+   {
+    "gap": "[0.0, 0.01)",
+    "words": 3278,
+    "changes_in_some_seed_table": 2370,
+    "proportion": 0.7230018303843807
+   },
+   {
+    "gap": "[0.01, 0.02)",
+    "words": 3036,
+    "changes_in_some_seed_table": 610,
+    "proportion": 0.20092226613965744
+   },
+   {
+    "gap": "[0.02, 0.05)",
+    "words": 7475,
+    "changes_in_some_seed_table": 60,
+    "proportion": 0.008026755852842809
+   },
+   {
+    "gap": "[0.05, inf)",
+    "words": 22895,
+    "changes_in_some_seed_table": 0,
+    "proportion": 0.0
+   }
+  ],
+  "first_colour_changes_all": {
+   "words": 3040,
+   "proportion": 0.08286991603969032
+  }
+ },
+ "ref": {
+  "words": 5235,
+  "words_with_distribution": 5235,
+  "units": [
+   {
+    "unit": "img__gencolor",
+    "max_sum": 2.758,
+    "words_over_10": 0
+   },
+   {
+    "unit": "llm__paik__llama",
+    "max_sum": 2.753,
+    "words_over_10": 0
+   },
+   {
+    "unit": "llm__paik__olmo",
+    "max_sum": 2.717,
+    "words_over_10": 0
+   },
+   {
+    "unit": "llm__paik__qwen",
+    "max_sum": 2.723,
+    "words_over_10": 0
+   },
+   {
+    "unit": "txt__grefenstette",
+    "max_sum": 2.102,
+    "words_over_10": 0
+   },
+   {
+    "unit": "txt__ozbal_mi",
+    "max_sum": 1.756,
+    "words_over_10": 0
+   },
+   {
+    "unit": "txt__quasimodo",
+    "max_sum": 1.574,
+    "words_over_10": 0
+   },
+   {
+    "unit": "txt__vicomte",
+    "max_sum": 1.8,
+    "words_over_10": 0
+   }
+  ],
+  "largest_unit": {
+   "unit": "img__gencolor",
+   "max_sum": 2.758069134201494,
+   "largest_among_other_units": 2.7533271933003927,
+   "words_over_10_other_units": 0
+  },
+  "group_Z": {
+   "img": {
+    "max": 4.4067720582759575,
+    "p99": 3.231429816281397
+   },
+   "txt": {
+    "max": 2.264092452416905,
+    "p99": 2.0180276900071528
+   },
+   "llm": {
+    "max": 4.19376075112803,
+    "p99": 3.182393786263655
+   }
+  },
+  "top_S": {
+   "20": {
+    "one_unit_share_at_least_0_4": 9,
+    "by_unit": {
+     "img__gencolor": 9
+    }
+   },
+   "100": {
+    "one_unit_share_at_least_0_4": 37,
+    "by_unit": {
+     "img__gencolor": 37
+    }
+   }
+  },
+  "one_unit_share_at_least_0_5": {
+   "words": 581,
+   "by_unit": {
+    "img__gencolor": 581
+   }
+  },
+  "group_share": {
+   "img": {
+    "mean": 0.35633884951074013,
+    "median": 0.344565488723754
+   },
+   "txt": {
+    "mean": 0.2855417220541546,
+    "median": 0.3069880230054317
+   },
+   "llm": {
+    "mean": 0.3581194284351052,
+    "median": 0.3465972420450098
+   }
+  },
+  "largest_group_share": {
+   "over_0_67": 0.018529130850047756,
+   "over_0_8": 0.0005730659025787965,
+   "median": 0.4286982074581268
+  },
+  "gap": {
+   "under_0.02": {
+    "words": 355,
+    "proportion": 0.06781279847182425
+   },
+   "under_0.01": {
+    "words": 167,
+    "proportion": 0.031900668576886344
+   }
+  },
+  "seed_tables": 20,
+  "first_colour_changes_by_gap": [
+   {
+    "gap": "[0.0, 0.01)",
+    "words": 167,
+    "changes_in_some_seed_table": 132,
+    "proportion": 0.7904191616766467
+   },
+   {
+    "gap": "[0.01, 0.02)",
+    "words": 188,
+    "changes_in_some_seed_table": 80,
+    "proportion": 0.425531914893617
+   },
+   {
+    "gap": "[0.02, 0.05)",
+    "words": 502,
+    "changes_in_some_seed_table": 38,
+    "proportion": 0.07569721115537849
+   },
+   {
+    "gap": "[0.05, inf)",
+    "words": 4378,
+    "changes_in_some_seed_table": 1,
+    "proportion": 0.00022841480127912289
+   }
+  ],
+  "first_colour_changes_all": {
+   "words": 251,
+   "proportion": 0.047946513849092647
+  }
+ }
+}

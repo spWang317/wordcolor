@@ -34,8 +34,8 @@ from sklearn.linear_model import LinearRegression
 
 C11 = ["black", "blue", "brown", "grey", "green", "orange", "pink", "purple", "red", "white", "yellow"]
 GROUPS = ["img", "txt", "llm"]
-TOP_SHARE_STRENGTH = ["sutton", "coda", "ozbal", "gptcca"]              # distribution sets without a strength rating of their own (Jonauskaite: reversed direction, left out)
-D1_SETS = ("keha", "coda", "sutton", "nrc", "swow", "ozbal", "gptcca", "jonauskaite")   # every reference set with per-word agreement scores; small sets show wide intervals
+TOP_SHARE_STRENGTH = ["sutton", "coda", "ozbal", "gptcca", "nadler", "ccb"]   # Goodhew has its own strength input (reports / participants)              # distribution sets without a strength rating of their own (Jonauskaite: reversed direction, left out)
+D1_SETS = ("keha", "coda", "sutton", "nrc", "swow", "ozbal", "gptcca", "jonauskaite", "memcol", "nadler", "goodhew", "usf", "ccb", "imagenetvc", "featnorms")   # every reference set with per-word agreement scores; small sets show wide intervals
 RNG = np.random.default_rng(20261019)
 
 # ---------- basic measures ----------
@@ -393,17 +393,22 @@ def e1(D, B):
     return pd.DataFrame(alt), pd.concat(alt_rest) if alt_rest else pd.DataFrame()
 
 def e1_gates(D, B):
-    """Referent-gate alternatives (Table 4): for each gate file, the CoDa words it covers and the merged value's agreement with
-    CoDa on those words (from refall, every computed referent word), next to the published gate."""
-    if D["refall"] is None or not D["gates"] or "coda" not in D["dist"]: return pd.DataFrame()
-    R = ref_rows(D["dist"]["coda"]); P = D["refall"][mcols("m_")].set_axis(C11, axis=1); rows = []
-    for name, gate in sorted(D["gates"].items()):
-        Rg = R[R.word.isin(gate)]; j, t, w = score_on(P, Rg, "dist")
-        r = dict(gate=name, gate_words=len(gate), coda_in_gate=int(R.word.isin(gate).sum()), coda_scored=len(w))
-        if len(w):
-            jm, jlo, jhi = boot_ci(j, B=B); tm, tlo, thi = boot_ci(t, B=B)
-            r.update(jsd=float(jm), jsd_lo=float(jlo), jsd_hi=float(jhi), top=float(tm), top_lo=float(tlo), top_hi=float(thi))
-        rows.append(r)
+    """Referent-gate alternatives (Table 4): for each gate file and each referent-mode reference set, the words of the
+    set the gate covers and the merged value's agreement on those words (from refall, every computed referent word),
+    next to the published gate. Distribution sets: JSD and top colour; top-colour sets: top colour."""
+    if D["refall"] is None or not D["gates"]: return pd.DataFrame()
+    P = D["refall"][mcols("m_")].set_axis(C11, axis=1); rows = []
+    for ref, (kind, R) in refs_all(D).items():
+        R = ref_rows(R)
+        if R["mode"].iloc[0] != "ref": continue
+        for name, gate in sorted(D["gates"].items()):
+            Rg = R[R.word.isin(gate)]; j, t, w = score_on(P, Rg, kind)
+            r = dict(ref=ref, gate=name, gate_words=len(gate), ref_in_gate=int(R.word.isin(gate).sum()), ref_scored=len(w))
+            if len(w):
+                tm, tlo, thi = boot_ci(t, B=B); r.update(top=float(tm), top_lo=float(tlo), top_hi=float(thi))
+                if kind == "dist":
+                    jm, jlo, jhi = boot_ci(j, B=B); r.update(jsd=float(jm), jsd_lo=float(jlo), jsd_hi=float(jhi))
+            rows.append(r)
     return pd.DataFrame(rows)
 def e1_alt_refs(D, B):
     """Reference-data alternatives (Table 4, Jonauskaite row): the published value re-scored against each alternative
@@ -443,10 +448,10 @@ def main():
              ("C1 coverage", C1), ("D1 U — partial Spearman with agreement, S controlled", D1), ("D2 S — human-side distinctness", D2),
              ("D3 Stroop", D3), ("D4 sense module (NRC (D))", D4),
              ("E1 alternatives — B1 merged (d = alternative − published)", E1a), ("E1 alternatives — B1 per study, C1, D2, D3 re-computed", E1r),
-             ("E1 referent-gate alternatives — CoDa coverage and agreement", E1g), ("E1 reference-data alternatives — paired difference to the main aggregate", E1j)]
+             ("E1 referent-gate alternatives — coverage of each referent-mode reference set and agreement", E1g), ("E1 reference-data alternatives — paired difference to the main aggregate", E1j)]
     if SCORE_HALF == "pilot":                                                   # code check only: counts stay, scores are hidden
         keep_cols = {"ref", "value", "mode", "n", "of", "words", "pairs", "change", "part", "by", "bin", "stat", "outcome", "predictor",
-                     "gate", "gate_words", "coda_in_gate", "coda_scored", "alternative",
+                     "gate", "gate_words", "ref_in_gate", "ref_scored", "alternative",
                      "fitted_on", "scored_on", "score", "groups", "dropped_no_U", "of_which_one_group", "dropped_colour_words", "left_out_no_signal", "left_out_no_word_value",
                      "rows_sense", "rows_name", "rows_no_wordnet", "rows_no_sense_value", "rows_no_signal", "rows_not_in_main"}
         parts = [(h, df if df is None or len(df) == 0 else df.assign(**{c: "hidden (pilot)" for c in df.columns if c not in keep_cols and c[:4] not in ("conc", "zipf")}))

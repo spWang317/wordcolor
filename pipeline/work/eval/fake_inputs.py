@@ -10,8 +10,8 @@ import sys
 from pathlib import Path
 import numpy as np, pandas as pd
 C11 = ["black", "blue", "brown", "grey", "green", "orange", "pink", "purple", "red", "white", "yellow"]
-STUDIES = {"img": ["screenshot", "rathore", "ozbalimg", "lindner"], "txt": ["grefenstette", "setlur", "ozbalmi", "ozballsa", "mohammad"], "llm": ["zhang", "mukherjee"]}
-REF_STUDIES = {"img": ["screenshot", "gencolor"], "txt": ["grefenstette", "quasimodo", "vicomte"], "llm": ["paik"]}
+STUDIES = {"img": ["screenshot", "rathore", "ozbalimg", "lindner"], "txt": ["setlur", "ozballsa", "mohammad"], "llm": ["zhang", "mukherjee"]}
+REF_STUDIES = {"img": ["gencolor"], "txt": ["grefenstette", "ozbalmi", "quasimodo", "vicomte"], "llm": ["paik"]}
 rng = np.random.default_rng(7); out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
 N = 3000; words = [f"w{i:05d}" for i in range(N)]
 conc = rng.uniform(1, 5, N); zipf = rng.uniform(1.5, 6.5, N); dist = rng.beta(2, 3, N)          # hidden distinctness 0-1
@@ -80,12 +80,31 @@ for i in sw:
 pd.DataFrame(rows).to_parquet(out / "senses.parquet")
 pd.DataFrame({"word": words, "concreteness": conc, "zipf": zipf}).to_parquet(out / "norms.parquet")
 (out / "colour_words.txt").write_text("\n".join(words[:15]))
-# referent-gate alternatives: refall = the published referent table plus extra computed words; gate files of different sizes
-Vr = pd.read_parquet(out / "values_main_ref.parquet"); extra = Vr.copy(); extra["word"] = ["x" + w for w in extra.word]
-pd.concat([Vr, extra]).to_parquet(out / "refall_main.parquet"); (out / "gates").mkdir(exist_ok=True)
-(out / "gates/gate_words.txt").write_text("\n".join(Vr.word) + "\n")
-(out / "gates/gate_alt_th33.txt").write_text("\n".join(list(Vr.word) + list(extra.word[:200])) + "\n")
-(out / "gates/gate_alt_th40.txt").write_text("\n".join(Vr.word[: len(Vr) // 2]) + "\n")
+# new-format sets: referent-mode top colour, distributions without respondent rows, strength only
+def top_ref(name, idx, mode, n=6):
+    tops = ["|".join(C11[j] for j in np.flatnonzero(c == c.max())) for c in counts(true[idx], n)]
+    pd.DataFrame({"word": [words[i] for i in idx], "half": "all", "mode": mode, "top": tops}).to_parquet(out / f"ref_top_{name}.parquet")
+def dist_only(name, idx, mode, n=25):
+    C = counts(true[idx], n); df = pd.DataFrame(C / C.sum(1, keepdims=True), columns=C11)
+    df.insert(0, "word", [words[i] for i in idx]); df["half"] = "all"; df["mode"] = mode; df.to_parquet(out / f"ref_dist_{name}.parquet")
+def strength_ref(name, idx, mode):
+    pd.DataFrame({"word": [words[i] for i in idx], "half": "all", "mode": mode, "strength": dist[idx] + rng.normal(0, 0.15, len(idx))}).to_parquet(out / f"ref_strength_{name}.parquet")
+top_ref("memcol", pick(90), "ref"); top_ref("imagenetvc", pick(100), "ref"); top_ref("usf", ui := pick(560), "assoc")
+strength_ref("usf", np.concatenate([ui, pick(300)]), "assoc")
+for src in ["mcrae", "buchanan", "vinson"]:
+    fi = pick(220); top_ref(f"featnorms_{src}", fi[:120], "ref"); strength_ref(f"featnorms_{src}", fi, "ref")
+dist_only("ccb", pick(200), "ref"); dist_only("goodhew", gh := pick(24), "assoc"); strength_ref("goodhew", gh, "assoc")
+dist_ref("nadler", pick(28), 300, np.full(28, "all"), "assoc"); strength_ref("binder", pick(230), "ref")
+# the referent gate: published referent values for the gate words only (the first half of the words); refall = every computed
+# referent word (the gate and the reference-set words outside it); gate files of different sizes
+GATE = words[: N // 2]; (out / "gates").mkdir(exist_ok=True)
+for variant in ["main", "nobaseline"]:
+    Vr = pd.read_parquet(out / f"values_{variant}_ref.parquet")
+    if variant == "main": Vr.to_parquet(out / "refall_main.parquet")
+    Vr[Vr.word.isin(GATE)].to_parquet(out / f"values_{variant}_ref.parquet")
+(out / "gates/gate_words.txt").write_text("\n".join(GATE) + "\n")
+(out / "gates/gate_alt_th33.txt").write_text("\n".join(words[: N // 2 + 300]) + "\n")
+(out / "gates/gate_alt_th40.txt").write_text("\n".join(words[: N // 4]) + "\n")
 # reference-data alternatives: a noisier Jonauskaite aggregate under another name
 dfa = dfj.copy(); dfa[C11] = np.array([rng.dirichlet(np.maximum(r, 1e-3) * 20) for r in dfa[C11].to_numpy(float)]); dfa.to_parquet(out / "alt_dist_jonauskaite_en_native_prob.parquet")
 import json; (out / "input_log.json").write_text(json.dumps({"keha": {"in_file": 143, "not_in_dictionary": 3}, "coda": {"in_file": 521, "not_in_dictionary": 70}, "nrc": {"in_file": 14182, "not_in_dictionary": 1882}}))

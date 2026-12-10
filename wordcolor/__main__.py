@@ -11,7 +11,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("serve", help="open the screen (default)"); s.add_argument("--port", type=int, default=8765); s.add_argument("--no-browser", action="store_true")
     sub.add_parser("doctor", help="check the installation"); sub.add_parser("human", help="human data sets and where they go")
-    s = sub.add_parser("setup", help="fetch and install what is missing"); s.add_argument("--list", action="store_true"); s.add_argument("--full", nargs="?", const="all", help="fetch the files for computing words outside the dictionary: all, or small,lindner,word2color,survey"); s.add_argument("--only", help="comma-separated keys as printed by --list order: packages,model,wordnet,keha,gptcca,norm_concreteness,norm_zipf,norm_sensorimotor")
+    s = sub.add_parser("setup", help="fetch and install what is missing"); s.add_argument("--list", action="store_true"); s.add_argument("--full", nargs="?", const="all", help="fetch the files for computing words outside the dictionary: all, or small,conceptnet,nodebox,lindner,word2color,survey"); s.add_argument("--only", help="comma-separated keys as printed by --list order: packages,model,wordnet,keha,gptcca,norm_concreteness,norm_zipf,norm_sensorimotor")
     for name in ("lookup", "text"):
         p = sub.add_parser(name); p.add_argument("target"); p.add_argument("--mode", default="assoc"); p.add_argument("--exclude"); p.add_argument("--human", action="store_true")
     a = ap.parse_args(argv); import wordcolor as wc
